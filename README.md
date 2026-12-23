@@ -643,6 +643,7 @@ Flyway migrations are located in `src/main/resources/db/migration/`
 
 Upgrading a database that already holds data:
 - `V5` reads the stored timestamps in the time zone of the JVM that runs it. Run it with the time zone the application has been using.
+- Set `EMAIL_VERIFICATION_URL` first (not needed with compose). Without it the application refuses to start, but only after the migrations have run.
 - Stop the previous version first: it cannot place orders once `V8` has added the required order columns.
 - `V7` stops if two accounts have the same email in different letter case. The error names their ids; change or remove the extra accounts and start the application again.
 - `V12` adds email verification and marks every existing account verified.
