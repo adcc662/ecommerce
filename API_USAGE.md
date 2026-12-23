@@ -341,6 +341,23 @@ Authorization: Bearer {token}
 
 Añadir un producto inexistente o inactivo devuelve `404`.
 
+### Reseñas
+
+```bash
+GET    /api/products/1/reviews?page=0&size=10   # público, las más recientes primero (máximo 100)
+PUT    /api/products/1/reviews/mine             # crea o reemplaza su reseña
+DELETE /api/products/1/reviews/mine             # 204, o 404 "Review not found"
+```
+
+```json
+{ "rating": 5, "title": "Excelente", "comment": "Cumple su función" }
+```
+
+- `rating` (1 a 5) es obligatorio; `title` (máximo 255) y `comment` (máximo 5000) son opcionales. PUT y DELETE requieren token.
+- La consulta devuelve `averageRating` (un decimal, `null` sin reseñas), `reviewCount` y la página `reviews`. El autor se muestra con el nombre y la inicial del apellido (`"Ana G."`).
+- `verifiedPurchase` es `true` si, al escribir la reseña, el autor tenía una orden `DELIVERED` con el producto.
+- Un producto inexistente o inactivo devuelve `404` `"Product not found"`.
+
 ### Órdenes
 
 #### Crear Orden
