@@ -1,5 +1,6 @@
 package com.example.ecommerce;
 
+import com.example.ecommerce.security.JwtUtil;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -12,6 +13,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class EmailCaseIntegrationTest extends IntegrationTest {
 
     @Autowired StringRedisTemplate redis;
+    @Autowired JwtUtil jwtUtil;
 
     private static String upper(Customer customer) {
         return customer.email().toUpperCase(Locale.ROOT);
@@ -82,5 +85,15 @@ class EmailCaseIntegrationTest extends IntegrationTest {
 
         assertThatThrownBy(() -> db.update("update users set email = ? where id = ?", upper(ana), ana.id()))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** Tokens from before the upgrade carry the email as it was typed; they stay valid until they expire. */
+    @Test
+    void aTokenWithTheEmailInItsOldFormStillWorks() throws Exception {
+        Customer ana = register();
+        String token = jwtUtil.generateToken(upper(ana));
+
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(ana.email()));
     }
 }
