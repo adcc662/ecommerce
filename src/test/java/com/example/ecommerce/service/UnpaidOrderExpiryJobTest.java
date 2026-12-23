@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Pageable;
 
 import java.time.Duration;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.LongStream;
 
@@ -34,15 +34,15 @@ class UnpaidOrderExpiryJobTest {
         when(orderRepository.findPendingIdsCreatedBefore(any(), eq(0L), any(Pageable.class))).thenReturn(ids(1, 100));
         when(orderRepository.findPendingIdsCreatedBefore(any(), eq(100L), any(Pageable.class))).thenReturn(ids(101, 102));
 
-        LocalDateTime before = LocalDateTime.now().minusMinutes(30);
+        Instant before = Instant.now().minus(Duration.ofMinutes(30));
         int expired = job.expireUnpaidOrders();
-        LocalDateTime after = LocalDateTime.now().minusMinutes(30);
+        Instant after = Instant.now().minus(Duration.ofMinutes(30));
 
         assertThat(expired).isZero(); // the mocked service reports nothing actually cancelled
         for (long id = 1; id <= 102; id++) {
             verify(orderService).expireUnpaidOrder(eq(id), any());
         }
-        var cutoff = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
+        var cutoff = org.mockito.ArgumentCaptor.forClass(Instant.class);
         verify(orderRepository).findPendingIdsCreatedBefore(cutoff.capture(), eq(0L), any(Pageable.class));
         assertThat(cutoff.getValue()).isBetween(before, after);
     }

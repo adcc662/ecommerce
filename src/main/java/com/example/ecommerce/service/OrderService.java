@@ -3,7 +3,7 @@ package com.example.ecommerce.service;
 import com.example.ecommerce.models.dto.request.OrderRequest;
 import com.example.ecommerce.models.dto.response.OrderResponse;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 public interface OrderService {
@@ -16,5 +16,5 @@ public interface OrderService {
     OrderResponse cancelMyOrder(Long id, String userEmail);
 
     /** Cancels the order if it is still unpaid and was created before the cutoff; true when cancelled. */
-    boolean expireUnpaidOrder(Long id, LocalDateTime cutoff);
+    boolean expireUnpaidOrder(Long id, Instant cutoff);
 }

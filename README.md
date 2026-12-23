@@ -455,7 +455,7 @@ The database includes 13 normalized tables:
 All tables include:
 - Optimized indexes
 - Foreign key constraints
-- Automatic `created_at` and `updated_at` timestamps
+- Automatic `created_at` and `updated_at` timestamps, stored with their time zone and returned in UTC
 - Triggers for `updated_at` fields
 
 ## Configuration
@@ -553,7 +553,7 @@ docker-compose down -v
   "id": 1,
   "name": "Product Name",
   "price": 99.99,
-  "createdAt": "2025-01-15T10:30:00"
+  "createdAt": "2025-01-15T10:30:00Z"
 }
 ```
 
@@ -575,7 +575,7 @@ docker-compose down -v
 ### Error Response
 ```json
 {
-  "timestamp": "2025-01-15T10:30:00",
+  "timestamp": "2025-01-15T10:30:00Z",
   "status": 404,
   "error": "Not Found",
   "message": "Product not found"

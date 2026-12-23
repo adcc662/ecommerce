@@ -8,7 +8,7 @@ import org.springframework.data.redis.serializer.SerializationException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,7 +29,7 @@ class RedisConfigTest {
                 .name("Keyboard")
                 .price(new BigDecimal("49.90"))
                 .imageUrls(List.of("https://cdn.example.com/k.png"))
-                .createdAt(LocalDateTime.of(2026, 10, 31, 12, 0))
+                .createdAt(Instant.parse("2026-10-31T12:00:00Z"))
                 .build();
 
         byte[] bytes = serializer.serialize(product);

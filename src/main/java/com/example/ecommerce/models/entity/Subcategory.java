@@ -5,15 +5,14 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
 @Table(name = "subcategories",
        indexes = {
-           @Index(name = "idx_subcategories_category_id", columnList = "category_id"),
-           @Index(name = "idx_subcategories_slug", columnList = "slug")
+           @Index(name = "idx_subcategories_category_id", columnList = "category_id")
        },
        uniqueConstraints = {
            @UniqueConstraint(columnNames = {"category_id", "name"})
@@ -51,11 +50,11 @@ public class Subcategory {
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     @UpdateTimestamp
     @Column(name = "updated_at")
-    private LocalDateTime updatedAt;
+    private Instant updatedAt;
 
     @OneToMany(mappedBy = "subcategory", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

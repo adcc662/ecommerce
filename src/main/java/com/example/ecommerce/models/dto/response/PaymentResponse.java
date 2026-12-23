@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Data
 @Builder
@@ -21,5 +21,5 @@ public class PaymentResponse {
     private PaymentStatus status;
     private BigDecimal amount;
     private String currency;
-    private LocalDateTime paymentDate;
+    private Instant paymentDate;
 }

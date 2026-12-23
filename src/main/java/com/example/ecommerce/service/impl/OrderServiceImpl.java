@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -216,7 +216,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
-    public boolean expireUnpaidOrder(Long id, LocalDateTime cutoff) {
+    public boolean expireUnpaidOrder(Long id, Instant cutoff) {
         // Re-checked under the lock: the order may have been paid or cancelled since it was listed
         Order order = orderRepository.findByIdForUpdate(id).orElse(null);
         if (order == null || order.getOrderStatus() != OrderStatus.PENDING

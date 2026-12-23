@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,6 +35,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** Ids of unpaid orders created before the cutoff, in id order after afterId (keyset paging). */
     @Query("SELECT o.id FROM Order o WHERE o.orderStatus = com.example.ecommerce.models.enums.OrderStatus.PENDING "
             + "AND o.createdAt < :cutoff AND o.id > :afterId ORDER BY o.id")
-    List<Long> findPendingIdsCreatedBefore(@Param("cutoff") LocalDateTime cutoff, @Param("afterId") long afterId,
+    List<Long> findPendingIdsCreatedBefore(@Param("cutoff") Instant cutoff, @Param("afterId") long afterId,
                                            Pageable pageable);
 }

@@ -8,7 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -38,7 +38,7 @@ public class UnpaidOrderExpiryJob {
 
     /** Returns how many orders were cancelled. */
     public int expireUnpaidOrders() {
-        LocalDateTime cutoff = LocalDateTime.now().minus(orderProperties.pendingTtl());
+        Instant cutoff = Instant.now().minus(orderProperties.pendingTtl());
         int expired = 0;
         long afterId = 0;
         List<Long> ids;
