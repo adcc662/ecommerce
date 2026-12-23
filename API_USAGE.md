@@ -330,6 +330,17 @@ DELETE /api/cart/clear
 Authorization: Bearer {token}
 ```
 
+### Favoritos
+
+```bash
+GET    /api/favorites?page=0&size=10   # productos activos, los añadidos más recientemente primero (máximo 100)
+PUT    /api/favorites/1                # 204; se puede repetir
+DELETE /api/favorites/1                # 204, aunque no fuera favorito
+Authorization: Bearer {token}
+```
+
+Añadir un producto inexistente o inactivo devuelve `404`.
+
 ### Órdenes
 
 #### Crear Orden

@@ -87,7 +87,7 @@ src/main/java/com/example/ecommerce/
 | Who | Endpoints |
 |---|---|
 | Anyone | `POST /api/auth/**`, `GET /api/products/{id}`, `GET /api/products/slug/{slug}`, `GET /api/products/active`, `GET /api/products/search`, `GET /api/categories/**` |
-| Logged-in users | cart, orders, addresses, payments for their own orders, `GET /api/payment-methods`, `POST /api/auth/logout-all`, `GET`/`PUT /api/users/me`, `PUT /api/users/me/password` |
+| Logged-in users | cart, orders, addresses, favorites, payments for their own orders, `GET /api/payment-methods`, `POST /api/auth/logout-all`, `GET`/`PUT /api/users/me`, `PUT /api/users/me/password` |
 | `ADMIN` | `GET /api/products` (all, including inactive), product create/update/delete, stock changes, category creation, order and payment status updates |
 
 Failed logins are limited every 15 minutes to 5 per email and IP, 20 per email, and 50 per IP (which stops password spraying across many accounts); further attempts return `429` with a `Retry-After` header. IPs that logged in to an account successfully in the last 30 days are exempt from the per-email and per-IP limits for that account, so neither failures from elsewhere nor a shared IP (office, NAT) blocked for spraying can lock the owner out. A password reset clears the account's counters and its known IPs. Behind a reverse proxy, set `server.tomcat.remoteip.internal-proxies` to the proxy's address; otherwise every client appears to come from the proxy's IP and the per-IP limit applies to all of them. Counters are kept in Redis (emails stored as SHA-256 hashes), so all instances share them and they survive restarts. If Redis is unreachable, limiting fails open: logins keep working and a warning is logged.
@@ -393,6 +393,17 @@ Authorization: Bearer {token}
 DELETE /api/cart/clear
 Authorization: Bearer {token}
 ```
+
+### Favorites
+
+```http
+GET    /api/favorites?page=0&size=10   # active products, most recently added first (max size 100)
+PUT    /api/favorites/{productId}      # 204; repeating it is fine
+DELETE /api/favorites/{productId}      # 204, even if it was not a favorite
+Authorization: Bearer {token}
+```
+
+Adding a missing or inactive product returns `404`.
 
 ### Orders
 
