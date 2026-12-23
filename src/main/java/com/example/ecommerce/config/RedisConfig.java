@@ -55,8 +55,11 @@ public class RedisConfig implements CachingConfigurer {
                 .disableCachingNullValues();
 
         // Clearing a cache finds its keys with SCAN. The default, KEYS, blocks Redis while it reads every key.
-        RedisCacheWriter writer = RedisCacheWriter.nonLockingRedisCacheWriter(
-                connectionFactory, BatchStrategies.scan(SCAN_BATCH_SIZE));
+        // Writes are immediate: by default they finish later, so a customer could still read the old stock
+        // after their order was confirmed.
+        RedisCacheWriter writer = RedisCacheWriter.create(connectionFactory, writes -> writes
+                .batchStrategy(BatchStrategies.scan(SCAN_BATCH_SIZE))
+                .immediateWrites());
         return RedisCacheManager.builder(writer)
                 .cacheDefaults(config)
                 .build();

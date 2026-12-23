@@ -431,8 +431,8 @@ Pages and searches are not cached, so every sort order and keyword is always cor
 
 ### Cache Invalidation
 The whole `products` cache is cleared on product create, update, patch and delete, and when an
-order is placed or its status changes (stock changes). If Redis is unavailable, reads fall back to
-the database.
+order is placed or its status changes (stock changes). The request waits for that, so its answer never
+arrives before the new stock is visible. If Redis is unavailable, reads fall back to the database.
 
 **Cache TTL:** 10 minutes
 

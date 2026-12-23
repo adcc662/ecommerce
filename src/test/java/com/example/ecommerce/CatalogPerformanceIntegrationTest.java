@@ -5,12 +5,16 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
+import java.time.Duration;
 import java.util.Properties;
 import java.util.UUID;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,9 +57,25 @@ class CatalogPerformanceIntegrationTest extends IntegrationTest {
         assertThat(forTwelve).isEqualTo(forTwo);
     }
 
+    @Test
+    void anOrderIsConfirmedOnlyAfterTheOldStockLeftTheCache() throws Exception {
+        Customer customer = register();
+        long product = product(5);
+        mvc.perform(get("/api/products/{id}", product)).andExpect(status().isOk());
+        await().atMost(Duration.ofSeconds(5)).until(() -> redis.hasKey("products::id:" + product));
+        // Redis keeps answering reads but holds back writes, as it can under load
+        redis.execute((RedisCallback<Object>) connection -> connection.execute("CLIENT",
+                "PAUSE".getBytes(UTF_8), "500".getBytes(UTF_8), "WRITE".getBytes(UTF_8)));
+
+        checkout(customer, line(product, 1)).andExpect(status().isCreated());
+
+        mvc.perform(get("/api/products/{id}", product)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockQuantity").value(4));
+    }
+
     private long callsOf(String command) {
         Properties stats = redis.execute(
-                (org.springframework.data.redis.core.RedisCallback<Properties>) connection ->
+                (RedisCallback<Properties>) connection ->
                         connection.serverCommands().info("commandstats"));
         String line = stats.getProperty("cmdstat_" + command, "calls=0,");
         return Long.parseLong(line.replaceAll("^calls=(\\d+),.*$", "$1"));
