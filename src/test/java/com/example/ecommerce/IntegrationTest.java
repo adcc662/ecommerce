@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -43,6 +45,8 @@ public abstract class IntegrationTest {
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate db;
     @Autowired protected ObjectMapper json;
+    /** No test sends real email. */
+    @MockitoBean protected JavaMailSender mail;
 
     /** A registered customer with one address and a ready-to-send Authorization header. */
     protected record Customer(long id, String email, long address, String bearer) {}

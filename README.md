@@ -109,6 +109,8 @@ Content-Type: application/json
 
 Emails are not case-sensitive: they are stored in lower case, so `User@example.com` and `user@example.com` are the same account.
 
+Field limits: `email` 255 characters, `password` at least 8 characters and at most 72 bytes in UTF-8 (accented letters and emoji take more than one), `firstName` and `lastName` 100, `phone` 20. A password over 72 bytes returns `400` with `"Password must be at most 72 bytes"`, here and when resetting or changing it.
+
 Returns `409` with `"Email already exists"` when the email is taken. This reveals whether an email has an account; it is an accepted risk, kept for a clearer sign-up experience. Login is rate limited (see above), which limits what an attacker can do with a list of known emails.
 
 #### Login

@@ -35,6 +35,8 @@ Content-Type: application/json
 }
 ```
 
+Límites: `email` 255 caracteres; `password` mínimo 8 caracteres y máximo 72 bytes en UTF-8 (las letras acentuadas y los emojis ocupan más de uno); `firstName` y `lastName` 100; `phone` 20. Una contraseña de más de 72 bytes devuelve `400` con `"Password must be at most 72 bytes"`, también al restablecerla o cambiarla.
+
 El email no distingue mayúsculas: se guarda en minúsculas, así que `Usuario@ejemplo.com` y `usuario@ejemplo.com` son la misma cuenta.
 
 #### Login
