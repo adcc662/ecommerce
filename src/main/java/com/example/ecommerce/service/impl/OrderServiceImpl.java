@@ -60,7 +60,7 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         // One checkout at a time per customer: a retry finds the order the first request created,
-        // and parallel requests cannot all pass the limit on unpaid orders
+        // and parallel requests cannot all pass the limits on unpaid orders
         userRepository.lockForCheckout(user.getId());
         if (idempotencyKey != null) {
             Optional<Order> original = orderRepository.findByUserIdAndIdempotencyKey(user.getId(), idempotencyKey);
@@ -69,7 +69,7 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
-        // Unpaid orders hold stock; capping them stops one account from emptying the catalog
+        // Unpaid orders hold stock; capping their number and their units stops one account from emptying the catalog
         if (orderRepository.countByUserIdAndOrderStatus(user.getId(), OrderStatus.PENDING)
                 >= orderProperties.maxPendingPerUser()) {
             throw new ConflictException("You have too many unpaid orders. Pay or cancel one before placing another.");
@@ -82,6 +82,11 @@ public class OrderServiceImpl implements OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Billing address not found"));
 
         SortedMap<Long, Integer> quantities = quantitiesByProduct(request);
+        long units = quantities.values().stream().mapToLong(Integer::longValue).sum();
+        if (orderItemRepository.countPendingUnits(user.getId()) + units > orderProperties.maxPendingUnitsPerUser()) {
+            throw new ConflictException("Unpaid orders can hold at most " + orderProperties.maxPendingUnitsPerUser()
+                    + " units in total. Order fewer units, or pay or cancel another order first.");
+        }
 
         BigDecimal subtotal = BigDecimal.ZERO;
 

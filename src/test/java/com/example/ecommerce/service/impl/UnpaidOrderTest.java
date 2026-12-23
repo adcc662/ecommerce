@@ -61,7 +61,7 @@ class UnpaidOrderTest {
     @Spy
     private PricingProperties pricing = new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO);
     @Spy
-    private OrderProperties orderProperties = new OrderProperties(Duration.ofMinutes(30), Duration.ofDays(7), 3);
+    private OrderProperties orderProperties = new OrderProperties(Duration.ofMinutes(30), Duration.ofDays(7), 3, 100);
 
     @InjectMocks
     private OrderServiceImpl orderService;

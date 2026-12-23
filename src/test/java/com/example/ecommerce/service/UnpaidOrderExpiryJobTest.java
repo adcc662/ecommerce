@@ -23,7 +23,7 @@ class UnpaidOrderExpiryJobTest {
     private final OrderRepository orderRepository = mock(OrderRepository.class);
     private final OrderService orderService = mock(OrderService.class);
     private final UnpaidOrderExpiryJob job = new UnpaidOrderExpiryJob(
-            orderRepository, orderService, new OrderProperties(Duration.ofMinutes(30), Duration.ofDays(7), 3));
+            orderRepository, orderService, new OrderProperties(Duration.ofMinutes(30), Duration.ofDays(7), 3, 100));
 
     private static List<Long> ids(long fromInclusive, long toInclusive) {
         return LongStream.rangeClosed(fromInclusive, toInclusive).boxed().toList();

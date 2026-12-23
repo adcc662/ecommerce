@@ -476,6 +476,7 @@ Cancels the caller's own order while it is still `PENDING` (unpaid), returns its
 - An order still `PENDING` after `ORDER_PENDING_TTL` (default `30m`) is cancelled automatically and its stock returns to sale. A background job checks every minute.
 - While it waits for an offline payment (`bank_transfer`, `cash_on_delivery`), the limit is `ORDER_OFFLINE_PENDING_TTL` (default `7d`) instead. The app does not start if this one is shorter.
 - A customer may have at most `ORDER_MAX_PENDING_PER_USER` (default `3`) unpaid orders. Another checkout returns `409` with `"You have too many unpaid orders. Pay or cancel one before placing another."`
+- Those orders may hold at most `ORDER_MAX_PENDING_UNITS_PER_USER` (default `100`) units in total, the new order included. More returns `409` with `"Unpaid orders can hold at most 100 units in total. Order fewer units, or pay or cancel another order first."` Raise it if customers buy in bulk.
 
 #### Update Order Status
 ```http
@@ -568,6 +569,7 @@ All tables include:
 | `ORDER_PENDING_TTL` | no (default 30m) | Time to pay an order before it is cancelled |
 | `ORDER_OFFLINE_PENDING_TTL` | no (default 7d) | The same while waiting for a bank transfer or cash on delivery |
 | `ORDER_MAX_PENDING_PER_USER` | no (default 3) | Unpaid orders a customer may have at once |
+| `ORDER_MAX_PENDING_UNITS_PER_USER` | no (default 100) | Units those unpaid orders may hold in total |
 
 Registered users default to the `USER` role. Behind a reverse proxy, `X-Forwarded-*` headers are
 trusted only from private-network addresses (`server.forward-headers-strategy=native`).

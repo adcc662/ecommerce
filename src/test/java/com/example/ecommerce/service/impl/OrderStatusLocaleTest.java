@@ -39,7 +39,7 @@ class OrderStatusLocaleTest {
         OrderServiceImpl service = new OrderServiceImpl(orderRepository, mock(UserRepository.class),
                 mock(ProductRepository.class), mock(AddressRepository.class), orderItemRepository,
                 mock(PaymentRepository.class), new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO),
-                new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3));
+                new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100));
         Order order = Order.builder().id(99L).orderStatus(OrderStatus.PROCESSING).build();
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
         when(orderItemRepository.findByOrderId(99L)).thenReturn(List.of());

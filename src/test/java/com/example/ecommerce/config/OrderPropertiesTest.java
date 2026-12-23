@@ -16,7 +16,8 @@ class OrderPropertiesTest {
 
     private final ApplicationContextRunner app = new ApplicationContextRunner()
             .withUserConfiguration(Settings.class)
-            .withPropertyValues("app.orders.pending-ttl=30m", "app.orders.max-pending-per-user=3");
+            .withPropertyValues("app.orders.pending-ttl=30m", "app.orders.max-pending-per-user=3",
+                    "app.orders.max-pending-units-per-user=100");
 
     @Test
     void theAppRefusesToStartWhenOfflineOrdersWouldExpireFirst() {

@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** How long an unpaid order keeps its stock: 30 minutes, or 7 days while it waits for an offline payment. */
+/** Unpaid orders hold stock only for a while (30 minutes, or 7 days for offline payments) and only so much. */
 class UnpaidOrderIntegrationTest extends IntegrationTest {
 
     @Autowired UnpaidOrderExpiryJob job;
@@ -116,5 +116,30 @@ class UnpaidOrderIntegrationTest extends IntegrationTest {
                         .value(containsInAnyOrder("bank_transfer", "cash_on_delivery")))
                 .andExpect(jsonPath("$[?(@.offline == false)].name")
                         .value(containsInAnyOrder("credit_card", "debit_card", "paypal", "stripe")));
+    }
+
+    private static final String TOO_MANY_UNITS = "Unpaid orders can hold at most 100 units in total. "
+            + "Order fewer units, or pay or cancel another order first.";
+
+    @Test
+    void unpaidOrdersHoldAtMostAHundredUnits() throws Exception {
+        long first = product(500);
+        long second = product(500);
+        checkout(customer, line(first, 60), line(second, 41)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(TOO_MANY_UNITS));
+        long order = placeOrder(customer, line(first, 60));
+
+        checkout(customer, line(second, 41)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(TOO_MANY_UNITS));
+
+        assertThat(scalar("select count(*) from orders where user_id = ?", customer.id())).isOne();
+        assertThat(stock(first)).isEqualTo(440);
+        assertThat(stock(second)).isEqualTo(500);
+        placeOrder(customer, line(second, 40));
+
+        // A paid or cancelled order frees its units
+        send(customer, post("/api/orders/{id}/cancel", order)).andExpect(status().isOk());
+        placeOrder(customer, line(first, 60));
+        assertThat(stock(first)).isEqualTo(440);
     }
 }
