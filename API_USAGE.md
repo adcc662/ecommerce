@@ -8,7 +8,9 @@
 ```
 
 `bootRun` levanta PostgreSQL y Redis desde `compose.yaml` y usa el perfil `dev`, que incluye un
-secreto JWT solo para desarrollo. La aplicación estará disponible en `http://localhost:8080`.
+secreto JWT solo para desarrollo. La aplicación estará disponible en `http://localhost:8080` y su
+documentación interactiva (Swagger UI) en `http://localhost:8080/swagger-ui.html`. En otros perfiles la
+documentación está desactivada, salvo con `API_DOCS_ENABLED=true`, que la hace pública.
 
 ### 2. Ejecutar como contenedor
 ```bash

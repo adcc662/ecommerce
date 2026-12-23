@@ -52,6 +52,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**", "/api/public/**").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Not served unless springdoc is enabled
+                        .requestMatchers(GET, "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/**").permitAll()
+                        .requestMatchers(GET, "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers(GET, "/api/products").hasRole("ADMIN")
                         .requestMatchers(GET, "/api/products/*", "/api/products/slug/*").permitAll()

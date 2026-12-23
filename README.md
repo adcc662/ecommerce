@@ -11,6 +11,10 @@ A comprehensive e-commerce REST API built with Spring Boot 4.1, featuring JWT au
 - **Flyway Migrations** - Version-controlled database schema management
 - **Login rate limiting** - Failed logins limited per email and IP, per email, and per IP
 - **Accounts** - Email verification, registration limit per IP, profile and password change
+- **Checkout** - Retries that never order twice, limits on unpaid orders, and refunds through a payment provider
+- **Order administration** - Orders and payments by status, with customer and address
+- **Favorites and reviews** - Per customer, with verified purchases
+- **API docs** - OpenAPI description and Swagger UI in the `dev` profile
 - **Soft delete** - Deleting a product keeps order history
 - **Docker Compose** - Easy setup for PostgreSQL and Redis
 - **3NF Database** - 13 normalized tables with optimized indexes
@@ -48,7 +52,7 @@ cp .env.example .env   # then fill in POSTGRES_USER, POSTGRES_PASSWORD and JWT_S
 
 `bootRun` starts PostgreSQL and Redis from `compose.yaml` automatically and uses the `dev` profile,
 which provides a dev-only JWT secret so you do not need to export `JWT_SECRET` locally.
-The API is available at `http://localhost:8080`.
+The API is available at `http://localhost:8080`, and its docs at `http://localhost:8080/swagger-ui.html`.
 
 To create an admin on first start, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters).
 An existing account with that email is never promoted.
@@ -67,20 +71,26 @@ Health: `GET /actuator/health/readiness` (also used by the Docker `HEALTHCHECK`)
 
 ```
 src/main/java/com/example/ecommerce/
-├── config/              # Configuration classes (Security, Redis)
+├── bootstrap/           # Initial admin account
+├── config/              # Configuration classes (Security, Redis, limits, API docs)
 ├── controller/          # REST controllers
 ├── exception/           # Custom exceptions and global handler
 ├── models/
 │   ├── dto/            # DTOs for request/response
 │   ├── entity/         # JPA entities
 │   └── enums/          # Enums (OrderStatus, PaymentStatus, etc.)
+├── payment/            # Payment provider interface and the manual implementation
 ├── repository/         # Spring Data JPA repositories
 ├── security/           # JWT utilities and filters
-└── service/            # Business logic layer
-    └── impl/           # Service implementations
+├── service/            # Business logic layer
+│   └── impl/           # Service implementations
+├── util/               # Small shared helpers (paging, emails)
+└── validation/         # Custom validation annotations
 ```
 
 ## API Documentation
+
+In the `dev` profile, Swagger UI at `/swagger-ui.html` and the OpenAPI description at `/v3/api-docs` cover every endpoint; to call one that needs a token, press **Authorize** and paste the token that login returned. In other profiles both are off unless `API_DOCS_ENABLED=true`, which makes them public.
 
 ### Access rules
 
@@ -583,6 +593,7 @@ All tables include:
 | `JWT_SECRET` | yes (except `dev` profile) | HS256 signing key, 32+ characters |
 | `JWT_EXPIRATION_MS` | no (default 86400000) | Token lifetime |
 | `CORS_ALLOWED_ORIGINS` | no (default `http://localhost:3000`) | Allowed browser origins |
+| `API_DOCS_ENABLED` | no (default `false`, `true` in `dev`) | Serves Swagger UI and the OpenAPI description to anyone |
 | `REDIS_PASSWORD` | no | Redis password (compose enables `requirepass` when set) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | no | Initial admin account (created with its email verified) |
 | `EMAIL_VERIFICATION_URL` | yes (except `dev` and compose, default `http://localhost:3000/verify-email`) | Frontend page that receives the verification token |

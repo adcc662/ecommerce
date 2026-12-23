@@ -39,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.mail.from=test@ecommerce.local",
         "app.password-reset.url=http://localhost:3000/reset-password",
         "app.email-verification.url=http://localhost:3000/verify-email",
+        "API_DOCS_ENABLED=true",
         // Every test registers from the same IP
         "app.registration.max-per-ip-per-hour=1000000"
 })
