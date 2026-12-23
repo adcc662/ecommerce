@@ -8,7 +8,7 @@ import java.time.Instant;
 
 public interface OrderService {
     /**
-     * Places an order and takes its stock.
+     * Places an order, takes its stock and removes the ordered products from the customer's cart.
      *
      * @param idempotencyKey optional; repeating a request with the same key returns the order it created
      */

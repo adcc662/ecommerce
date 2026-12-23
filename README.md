@@ -448,6 +448,8 @@ Content-Type: application/json
 
 An order can have at most 100 different products; more returns `400` with `"An order can have at most 100 different products"`.
 
+The ordered products leave the customer's cart; other cart lines stay. A checkout that fails changes nothing.
+
 **Retrying safely:** send an `Idempotency-Key` header with a new random value, such as a UUID, for each order (1 to 100 characters). If no answer arrives, send the same request with the same key: you get the original order back and no more stock is taken. The same key with a different body returns `409` with `"Idempotency-Key was already used for a different order"`.
 
 Order responses include `shippingAddress`, `billingAddress` and, per item, `productId`, `productName` and `productSku`. The order keeps its own copy of all of them from checkout, so editing an address or renaming a product later does not change it.

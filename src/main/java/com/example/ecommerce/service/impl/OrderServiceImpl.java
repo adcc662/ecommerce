@@ -46,6 +46,7 @@ public class OrderServiceImpl implements OrderService {
     private final AddressRepository addressRepository;
     private final OrderItemRepository orderItemRepository;
     private final PaymentRepository paymentRepository;
+    private final ShoppingCartRepository shoppingCartRepository;
     private final PricingProperties pricing;
     private final OrderProperties orderProperties;
 
@@ -151,6 +152,7 @@ public class OrderServiceImpl implements OrderService {
         order.setShippingCost(shipping);
         order.setTotalAmount(subtotal.add(tax).add(shipping));
         orderRepository.save(order);
+        shoppingCartRepository.deleteProducts(user.getId(), quantities.keySet());
 
         return mapToResponse(order);
     }

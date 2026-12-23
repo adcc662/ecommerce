@@ -124,4 +124,45 @@ class CheckoutIntegrationTest extends IntegrationTest {
             assertThat(stock(product)).isZero();
         }
     }
+
+    private long unitsInCart(Customer customer, long product) {
+        return scalar("select coalesce(sum(quantity), 0) from shopping_cart where user_id = ? and product_id = ?",
+                customer.id(), product);
+    }
+
+    private void addToCart(long product, int quantity) throws Exception {
+        send(alice, post("/api/cart/add").param("productId", String.valueOf(product))
+                .param("quantity", String.valueOf(quantity))).andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
+    void checkoutRemovesOnlyTheOrderedProductsFromTheCart() throws Exception {
+        Customer other = register();
+        long ordered = product(5);
+        long kept = product(5);
+        addToCart(ordered, 3);
+        addToCart(kept, 1);
+        db.update("insert into shopping_cart(user_id, product_id, quantity) values (?, ?, 1)", other.id(), ordered);
+
+        placeOrder(alice, line(ordered, 2));
+
+        assertThat(unitsInCart(alice, ordered)).isZero();
+        assertThat(unitsInCart(alice, kept)).isOne();
+        assertThat(unitsInCart(other, ordered)).isOne();
+    }
+
+    @Test
+    void aFailedCheckoutKeepsTheCart() throws Exception {
+        long available = product(5);
+        long soldOut = product(1);
+        addToCart(available, 1);
+        addToCart(soldOut, 1);
+        db.update("update products set stock_quantity = 0 where id = ?", soldOut);
+
+        checkout(alice, line(available, 1), line(soldOut, 1)).andExpect(status().isBadRequest());
+
+        assertThat(unitsInCart(alice, available)).isOne();
+        assertThat(unitsInCart(alice, soldOut)).isOne();
+        assertThat(stock(available)).isEqualTo(5);
+    }
 }

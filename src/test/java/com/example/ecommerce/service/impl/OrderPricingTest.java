@@ -12,6 +12,7 @@ import com.example.ecommerce.repository.OrderItemRepository;
 import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.PaymentRepository;
 import com.example.ecommerce.repository.ProductRepository;
+import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -36,7 +37,7 @@ class OrderPricingTest {
 
     private Order placeOrder(String taxRate, String shippingFee, String unitPrice, int quantity) {
         OrderServiceImpl service = new OrderServiceImpl(orderRepository, userRepository, productRepository,
-                addressRepository, orderItemRepository, mock(PaymentRepository.class),
+                addressRepository, orderItemRepository, mock(PaymentRepository.class), mock(ShoppingCartRepository.class),
                 new PricingProperties(new BigDecimal(taxRate), new BigDecimal(shippingFee)),
                 new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100));
         User user = User.builder().id(10L).email("u@example.com").build();
