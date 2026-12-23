@@ -26,6 +26,8 @@ import org.mockito.Spy;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -34,6 +36,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -210,10 +213,10 @@ class OrderServiceFixesTest {
         OrderItem item = OrderItem.builder().order(second).product(product).quantity(1).unitPrice(BigDecimal.TEN)
                 .subtotal(BigDecimal.TEN).discountAmount(BigDecimal.ZERO).build();
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
-        when(orderRepository.findByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of(first, second));
+        when(orderRepository.findByUserId(eq(10L), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(first, second)));
         when(orderItemRepository.findByOrderIdIn(List.of(1L, 2L))).thenReturn(List.of(item));
 
-        var responses = orderService.getUserOrders("user@example.com");
+        var responses = orderService.getUserOrders("user@example.com", 0, 10).getContent();
 
         assertThat(responses).hasSize(2);
         assertThat(responses.get(0).getItems()).isEmpty();

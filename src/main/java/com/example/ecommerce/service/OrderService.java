@@ -2,9 +2,9 @@ package com.example.ecommerce.service;
 
 import com.example.ecommerce.models.dto.request.OrderRequest;
 import com.example.ecommerce.models.dto.response.OrderResponse;
+import org.springframework.data.domain.Page;
 
 import java.time.Instant;
-import java.util.List;
 
 public interface OrderService {
     /**
@@ -14,7 +14,9 @@ public interface OrderService {
      */
     OrderResponse createOrder(OrderRequest request, String userEmail, String idempotencyKey);
     OrderResponse getOrderById(Long id, String userEmail);
-    List<OrderResponse> getUserOrders(String userEmail);
+
+    /** The caller's orders, newest first. */
+    Page<OrderResponse> getUserOrders(String userEmail, int page, int size);
     OrderResponse updateOrderStatus(Long id, String status);
 
     /** Cancels the caller's own order while it is still unpaid (PENDING) and returns its stock. */

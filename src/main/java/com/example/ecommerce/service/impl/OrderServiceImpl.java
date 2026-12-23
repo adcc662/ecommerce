@@ -11,8 +11,10 @@ import com.example.ecommerce.models.enums.OrderStatus;
 import com.example.ecommerce.models.enums.PaymentStatus;
 import com.example.ecommerce.repository.*;
 import com.example.ecommerce.service.OrderService;
+import com.example.ecommerce.util.Paging;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -189,20 +191,15 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public List<OrderResponse> getUserOrders(String userEmail) {
+    public Page<OrderResponse> getUserOrders(String userEmail, int page, int size) {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        List<Order> orders = orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
-        if (orders.isEmpty()) {
-            return List.of();
-        }
+        Page<Order> orders = orderRepository.findByUserId(user.getId(), Paging.newestFirst(page, size, "createdAt"));
         Map<Long, List<OrderItem>> itemsByOrder = orderItemRepository
-                .findByOrderIdIn(orders.stream().map(Order::getId).toList()).stream()
+                .findByOrderIdIn(orders.map(Order::getId).toList()).stream()
                 .collect(Collectors.groupingBy(item -> item.getOrder().getId()));
-        return orders.stream()
-                .map(order -> OrderMapper.toResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
-                .collect(Collectors.toList());
+        return orders.map(order -> OrderMapper.toResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())));
     }
 
     @Override

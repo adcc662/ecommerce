@@ -455,8 +455,11 @@ Order responses include `shippingAddress`, `billingAddress` and, per item, `prod
 #### Get My Orders
 ```http
 GET /api/orders/my-orders
+GET /api/orders/my-orders?paginated=true&page=0&size=10
 Authorization: Bearer {token}
 ```
+
+Newest first. Without parameters, an array with the newest 100 orders; with `paginated=true`, any page of them (size at most 100).
 
 #### Get Order by ID
 ```http

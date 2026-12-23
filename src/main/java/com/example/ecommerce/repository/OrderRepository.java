@@ -3,6 +3,7 @@ package com.example.ecommerce.repository;
 import com.example.ecommerce.models.entity.Order;
 import com.example.ecommerce.models.enums.OrderStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -29,7 +30,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByIdAndUserIdForUpdate(@Param("id") Long id, @Param("userId") Long userId);
     List<Order> findByUserId(Long userId);
     List<Order> findByOrderStatus(OrderStatus orderStatus);
-    List<Order> findByUserIdOrderByCreatedAtDesc(Long userId);
+    Page<Order> findByUserId(Long userId, Pageable pageable);
 
     long countByUserIdAndOrderStatus(Long userId, OrderStatus orderStatus);
 

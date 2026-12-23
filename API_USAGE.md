@@ -391,8 +391,11 @@ La respuesta incluye `shippingAddress`, `billingAddress` y, por cada artículo, 
 #### Obtener Mis Órdenes
 ```bash
 GET /api/orders/my-orders
+GET /api/orders/my-orders?paginated=true&page=0&size=10
 Authorization: Bearer {token}
 ```
+
+De la más reciente a la más antigua. Sin parámetros devuelve un arreglo con las 100 más recientes; con `paginated=true`, cualquier página (tamaño máximo 100).
 
 #### Obtener Orden por ID
 ```bash

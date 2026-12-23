@@ -16,4 +16,9 @@ public final class Paging {
     public static Pageable of(int page, int size, Sort sort) {
         return PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE), sort);
     }
+
+    /** Newest first by the given timestamp; the id breaks ties, so no row is repeated or skipped between pages. */
+    public static Pageable newestFirst(int page, int size, String timestamp) {
+        return of(page, size, Sort.by(Sort.Order.desc(timestamp), Sort.Order.desc("id")));
+    }
 }
