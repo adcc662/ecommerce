@@ -3,6 +3,7 @@ package com.example.ecommerce.security;
 import com.example.ecommerce.models.entity.User;
 import com.example.ecommerce.models.enums.UserRole;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.util.Emails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -20,7 +21,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findByEmail(Emails.normalize(email))
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
 
         UserRole role = user.getRole() != null ? user.getRole() : UserRole.USER;

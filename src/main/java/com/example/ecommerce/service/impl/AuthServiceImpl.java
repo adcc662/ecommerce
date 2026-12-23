@@ -14,6 +14,7 @@ import com.example.ecommerce.security.LoginAttemptLimiter;
 import com.example.ecommerce.security.PasswordResetTokenStore;
 import com.example.ecommerce.service.AuthService;
 import com.example.ecommerce.service.EmailService;
+import com.example.ecommerce.util.Emails;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -38,12 +39,13 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String email = Emails.normalize(request.getEmail());
+        if (userRepository.existsByEmail(email)) {
             throw new EmailAlreadyExistsException("Email already exists");
         }
 
         User user = User.builder()
-                .email(request.getEmail())
+                .email(email)
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
@@ -74,18 +76,19 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public AuthResponse login(LoginRequest request, String clientIp) {
-        loginAttemptLimiter.checkAllowed(request.getEmail(), clientIp);
+        String email = Emails.normalize(request.getEmail());
+        loginAttemptLimiter.checkAllowed(email, clientIp);
         try {
             authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                    new UsernamePasswordAuthenticationToken(email, request.getPassword())
             );
         } catch (AuthenticationException ex) {
-            loginAttemptLimiter.recordFailure(request.getEmail(), clientIp);
+            loginAttemptLimiter.recordFailure(email, clientIp);
             throw ex;
         }
-        loginAttemptLimiter.recordSuccess(request.getEmail(), clientIp);
+        loginAttemptLimiter.recordSuccess(email, clientIp);
 
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         String token = jwtUtil.generateToken(user.getEmail(), user.getTokenVersion());
@@ -105,7 +108,7 @@ public class AuthServiceImpl implements AuthService {
             log.info("Password reset request limit reached, request ignored");
             return;
         }
-        userRepository.findByEmail(email)
+        userRepository.findByEmail(Emails.normalize(email))
                 .filter(user -> Boolean.TRUE.equals(user.getIsActive()))
                 .ifPresent(user -> emailService.sendPasswordResetEmail(
                         user.getEmail(), passwordResetTokenStore.issue(user.getId())));

@@ -35,6 +35,8 @@ Content-Type: application/json
 }
 ```
 
+El email no distingue mayúsculas: se guarda en minúsculas, así que `Usuario@ejemplo.com` y `usuario@ejemplo.com` son la misma cuenta.
+
 #### Login
 ```bash
 POST /api/auth/login

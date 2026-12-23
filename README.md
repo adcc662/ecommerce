@@ -107,6 +107,8 @@ Content-Type: application/json
 }
 ```
 
+Emails are not case-sensitive: they are stored in lower case, so `User@example.com` and `user@example.com` are the same account.
+
 Returns `409` with `"Email already exists"` when the email is taken. This reveals whether an email has an account; it is an accepted risk, kept for a clearer sign-up experience. Login is rate limited (see above), which limits what an attacker can do with a list of known emails.
 
 #### Login
@@ -507,6 +509,10 @@ Run `./gradlew test --tests "*CheckoutIntegrationTest"` for authenticated checko
 
 ### Database Migrations
 Flyway migrations are located in `src/main/resources/db/migration/`
+
+Upgrading a database that already holds data:
+- `V5` reads the stored timestamps in the time zone of the JVM that runs it. Run it with the time zone the application has been using.
+- `V7` stops if two accounts have the same email in different letter case. The error names their ids; change or remove the extra accounts and start the application again.
 
 Migrations run automatically on application startup.
 

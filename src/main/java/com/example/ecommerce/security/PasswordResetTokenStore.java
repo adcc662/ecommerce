@@ -1,5 +1,6 @@
 package com.example.ecommerce.security;
 
+import com.example.ecommerce.util.Emails;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -13,7 +14,6 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -82,7 +82,7 @@ public class PasswordResetTokenStore {
 
     /** Counts a reset request for this email; false once it exceeds the limit for the current window. */
     public boolean allowRequest(String email) {
-        Long count = redis.execute(INCREMENT, List.of(keyPrefix + "requests:" + hash(normalize(email))),
+        Long count = redis.execute(INCREMENT, List.of(keyPrefix + "requests:" + hash(Emails.normalize(email))),
                 Long.toString(REQUEST_WINDOW.toMillis()));
         return count != null && count <= MAX_REQUESTS_PER_EMAIL;
     }
@@ -114,10 +114,6 @@ public class PasswordResetTokenStore {
 
     private String userKeyPrefix() {
         return keyPrefix + "user:";
-    }
-
-    private static String normalize(String email) {
-        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String hash(String value) {

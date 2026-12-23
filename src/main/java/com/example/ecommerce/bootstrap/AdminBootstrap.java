@@ -3,6 +3,7 @@ package com.example.ecommerce.bootstrap;
 import com.example.ecommerce.models.entity.User;
 import com.example.ecommerce.models.enums.UserRole;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.util.Emails;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -11,7 +12,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
 
 /**
  * Creates the first admin from ADMIN_EMAIL / ADMIN_PASSWORD when both are set.
@@ -35,7 +35,7 @@ public class AdminBootstrap implements ApplicationRunner {
                           @Value("${app.admin.password:}") String password) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.email = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        this.email = Emails.normalize(email);
         this.password = password == null ? "" : password;
     }
 

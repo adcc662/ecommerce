@@ -16,6 +16,7 @@ import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Upgrades a database that already holds data: every migration after V4 must keep what customers stored. */
 class MigrationIntegrationTest extends IntegrationTest {
@@ -40,7 +41,7 @@ class MigrationIntegrationTest extends IntegrationTest {
         migrateTo("4");
         legacy.update("""
                 insert into users(id, email, password_hash, first_name, last_name, created_at, updated_at)
-                values (1, 'ana@example.com', 'hash', 'Ana', 'Garcia', ?, ?)
+                values (1, 'Ana@Example.com', 'hash', 'Ana', 'Garcia', ?, ?)
                 """, PLACED, PLACED);
         legacy.update("""
                 insert into addresses(id, user_id, address_type, street_address, apartment, city, state_province,
@@ -88,5 +89,28 @@ class MigrationIntegrationTest extends IntegrationTest {
         assertThat(instant("select payment_date from payments")).isEqualTo(placed);
         assertThat(instant("select updated_at from orders")).isEqualTo(placed);
         assertThat(instant("select updated_at from users")).isEqualTo(placed);
+    }
+
+    @Test
+    void emailsBecomeLowerCase() {
+        migrateTo("latest");
+
+        assertThat(legacy.queryForObject("select email from users where id = 1", String.class))
+                .isEqualTo("ana@example.com");
+    }
+
+    @Test
+    void accountsThatDifferOnlyInCaseStopTheUpgradeWithoutChangingThem() {
+        legacy.update("""
+                insert into users(id, email, password_hash, first_name, last_name)
+                values (7, 'ana@example.com', 'hash', 'Other', 'Ana')
+                """);
+
+        assertThatThrownBy(() -> migrateTo("latest"))
+                .hasMessageContaining("Accounts 1, 7 have the same email in different letter case")
+                .hasMessageNotContaining("ana@example.com");
+
+        assertThat(legacy.queryForList("select email from users order by id", String.class))
+                .containsExactly("Ana@Example.com", "ana@example.com");
     }
 }
