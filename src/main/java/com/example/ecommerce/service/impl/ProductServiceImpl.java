@@ -62,7 +62,7 @@ public class ProductServiceImpl implements ProductService {
                 .build();
 
         product = productRepository.save(product);
-        return mapToResponse(product);
+        return ProductMapper.toResponse(product);
     }
 
     @Override
@@ -89,7 +89,7 @@ public class ProductServiceImpl implements ProductService {
         product.setIsActive(request.getIsActive() != null ? request.getIsActive() : product.getIsActive());
 
         product = productRepository.save(product);
-        return mapToResponse(product);
+        return ProductMapper.toResponse(product);
     }
 
     /**
@@ -159,7 +159,7 @@ public class ProductServiceImpl implements ProductService {
         }
 
         product = productRepository.save(product);
-        return mapToResponse(product);
+        return ProductMapper.toResponse(product);
     }
 
     @Override
@@ -167,7 +167,7 @@ public class ProductServiceImpl implements ProductService {
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findByIdAndIsActiveTrue(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
-        return mapToResponse(product);
+        return ProductMapper.toResponse(product);
     }
 
     @Override
@@ -175,13 +175,13 @@ public class ProductServiceImpl implements ProductService {
     public ProductResponse getProductBySlug(String slug) {
         Product product = productRepository.findBySlugAndIsActiveTrue(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
-        return mapToResponse(product);
+        return ProductMapper.toResponse(product);
     }
 
     @Override
     public List<ProductResponse> getAllProducts() {
         return productRepository.findAll(firstPage()).stream()
-                .map(this::mapToResponse)
+                .map(ProductMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
@@ -190,33 +190,33 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
         return productRepository.findAll(pageable)
-                .map(this::mapToResponse);
+                .map(ProductMapper::toResponse);
     }
 
     @Override
     public List<ProductResponse> getActiveProducts() {
         return productRepository.findByIsActiveTrue(firstPage()).stream()
-                .map(this::mapToResponse)
+                .map(ProductMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
     public Page<ProductResponse> getActiveProducts(Pageable pageable) {
         return productRepository.findByIsActiveTrue(pageable)
-                .map(this::mapToResponse);
+                .map(ProductMapper::toResponse);
     }
 
     @Override
     public List<ProductResponse> searchProductsByName(String keyword) {
         return productRepository.searchByName(validKeyword(keyword), firstPage()).stream()
-                .map(this::mapToResponse)
+                .map(ProductMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
     public Page<ProductResponse> searchProductsByName(String keyword, Pageable pageable) {
         return productRepository.searchByName(validKeyword(keyword), pageable)
-                .map(this::mapToResponse);
+                .map(ProductMapper::toResponse);
     }
 
     /**
@@ -309,29 +309,5 @@ public class ProductServiceImpl implements ProductService {
             throw new IllegalArgumentException(field + " must be true or false");
         }
         return bool;
-    }
-
-    private ProductResponse mapToResponse(Product product) {
-        List<String> imageUrls = product.getImages().stream()
-                .map(img -> img.getImageUrl())
-                .collect(Collectors.toList());
-
-        return ProductResponse.builder()
-                .id(product.getId())
-                .name(product.getName())
-                .description(product.getDescription())
-                .slug(product.getSlug())
-                .sku(product.getSku())
-                .price(product.getPrice())
-                .discountPrice(product.getDiscountPrice())
-                .stockQuantity(product.getStockQuantity())
-                .weight(product.getWeight())
-                .dimensions(product.getDimensions())
-                .isActive(product.getIsActive())
-                .subcategoryName(product.getSubcategory().getName())
-                .categoryName(product.getSubcategory().getCategory().getName())
-                .imageUrls(imageUrls)
-                .createdAt(product.getCreatedAt())
-                .build();
     }
 }
