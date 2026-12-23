@@ -205,6 +205,13 @@ class ReviewsIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void aFractionalRatingIsRejectedInsteadOfCutToAWholeOne() throws Exception {
+        review(alice, product, "{\"rating\":4.5}").andExpect(status().isBadRequest());
+
+        assertThat(reviewCount()).isZero();
+    }
+
+    @Test
     void titleAndCommentHaveALengthLimit() throws Exception {
         String body = "{\"rating\":5,\"title\":\"%s\",\"comment\":\"%s\"}";
 

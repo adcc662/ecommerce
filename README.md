@@ -325,7 +325,7 @@ Content-Type: application/json
 { "change": -3 }
 ```
 
-`ADMIN` only. Adds or subtracts units and returns the product, so units sold in the meantime are never put back. A missing or zero `change` returns `400`; a result below zero returns `409` with `"Stock cannot go below 0: current stock is N"`.
+`ADMIN` only. Adds or subtracts units and returns the product, so units sold in the meantime are never put back. `change` is a whole number; a missing, zero or fractional one returns `400`; a result below zero returns `409` with `"Stock cannot go below 0: current stock is N"`.
 
 #### Delete Product
 ```http
@@ -427,7 +427,7 @@ DELETE /api/products/{id}/reviews/mine             # 204, or 404 "Review not fou
 { "rating": 5, "title": "Great", "comment": "Does the job" }
 ```
 
-- `rating` (1 to 5) is required; `title` (max 255) and `comment` (max 5000) are optional. PUT and DELETE need a token.
+- `rating` (a whole number from 1 to 5) is required; `title` (max 255) and `comment` (max 5000) are optional. PUT and DELETE need a token.
 - The list returns `averageRating` (one decimal, `null` without reviews), `reviewCount` and the `reviews` page. Authors show as first name and last initial (`"Ana G."`).
 - `verifiedPurchase` is `true` when the reviewer had a `DELIVERED` order with the product at the time of writing.
 - A missing or inactive product returns `404` `"Product not found"`.

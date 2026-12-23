@@ -255,7 +255,7 @@ Content-Type: application/json
 { "change": -3 }
 ```
 
-Suma o resta unidades y devuelve el producto, sin deshacer las ventas realizadas entretanto. Un `change` ausente o igual a cero devuelve `400`; un resultado menor que cero devuelve `409` con `"Stock cannot go below 0: current stock is N"`.
+Suma o resta unidades y devuelve el producto, sin deshacer las ventas realizadas entretanto. `change` es un número entero; si falta, es cero o tiene decimales, devuelve `400`; un resultado menor que cero devuelve `409` con `"Stock cannot go below 0: current stock is N"`.
 
 #### Eliminar Producto
 ```bash
@@ -355,7 +355,7 @@ DELETE /api/products/1/reviews/mine             # 204, o 404 "Review not found"
 { "rating": 5, "title": "Excelente", "comment": "Cumple su función" }
 ```
 
-- `rating` (1 a 5) es obligatorio; `title` (máximo 255) y `comment` (máximo 5000) son opcionales. PUT y DELETE requieren token.
+- `rating` (un número entero de 1 a 5) es obligatorio; `title` (máximo 255) y `comment` (máximo 5000) son opcionales. PUT y DELETE requieren token.
 - La consulta devuelve `averageRating` (un decimal, `null` sin reseñas), `reviewCount` y la página `reviews`. El autor se muestra con el nombre y la inicial del apellido (`"Ana G."`).
 - `verifiedPurchase` es `true` si, al escribir la reseña, el autor tenía una orden `DELIVERED` con el producto.
 - Un producto inexistente o inactivo devuelve `404` `"Product not found"`.

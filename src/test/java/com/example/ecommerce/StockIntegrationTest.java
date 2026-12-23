@@ -221,7 +221,8 @@ class StockIntegrationTest extends IntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"change\":null}", "{\"change\":0}", "{\"change\":\"abc\"}", "{\"change\":3000000000}"})
+    @ValueSource(strings = {"{}", "{\"change\":null}", "{\"change\":0}", "{\"change\":1.9}", "{\"change\":\"abc\"}",
+            "{\"change\":3000000000}"})
     void aMissingZeroOrUnreadableChangeIsRejected(String body) throws Exception {
         long product = product(5);
 
