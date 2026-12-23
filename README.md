@@ -88,7 +88,7 @@ src/main/java/com/example/ecommerce/
 |---|---|
 | Anyone | `POST /api/auth/**`, `GET /api/products/{id}`, `GET /api/products/slug/{slug}`, `GET /api/products/active`, `GET /api/products/search`, `GET /api/products/{id}/reviews`, `GET /api/categories/**` |
 | Logged-in users | cart, orders, addresses, favorites, their own reviews, payments for their own orders, `GET /api/payment-methods`, `POST /api/auth/logout-all`, `GET`/`PUT /api/users/me`, `PUT /api/users/me/password` |
-| `ADMIN` | `GET /api/products` (all, including inactive), product create/update/delete, stock changes, category creation, order and payment status updates |
+| `ADMIN` | `GET /api/products` (all, including inactive), product create/update/delete, stock changes, category creation, order and payment status updates, everything under `/api/admin` |
 
 Failed logins are limited every 15 minutes to 5 per email and IP, 20 per email, and 50 per IP (which stops password spraying across many accounts); further attempts return `429` with a `Retry-After` header. IPs that logged in to an account successfully in the last 30 days are exempt from the per-email and per-IP limits for that account, so neither failures from elsewhere nor a shared IP (office, NAT) blocked for spraying can lock the owner out. A password reset clears the account's counters and its known IPs. Behind a reverse proxy, set `server.tomcat.remoteip.internal-proxies` to the proxy's address; otherwise every client appears to come from the proxy's IP and the per-IP limit applies to all of them. Counters are kept in Redis (emails stored as SHA-256 hashes), so all instances share them and they survive restarts. If Redis is unreachable, limiting fails open: logins keep working and a warning is logged.
 
@@ -509,6 +509,20 @@ Authorization: Bearer {token}
 - Cancelling an order fails its `PENDING` payments and refunds its `COMPLETED` ones; refunding an order refunds its `COMPLETED` payment.
 - Order and payment status changes lock the order row, so they cannot race each other.
 - Payments are recorded by `ManualPaymentGateway` (transaction ids `MANUAL-...`). To use a provider, implement `PaymentGateway` and register it as a `@Primary` bean.
+
+### Order Administration
+
+```http
+GET /api/admin/orders?status=PROCESSING&page=0&size=10
+GET /api/admin/orders/{id}
+GET /api/admin/payments?status=PENDING&page=0&size=10
+Authorization: Bearer {admin token}
+```
+
+- The lists are pages, newest first (size at most 100). `status` is optional; an unknown one returns `400`.
+- An order has the fields its customer sees plus `customer` (`id`, `email`, `firstName`, `lastName`, `phone`) and `payments`. A payment also has `orderNumber` and `customerEmail`.
+
+To process a bank transfer: find the payment with `status=PENDING`, confirm it with `PATCH /api/payments/{id}/status?status=COMPLETED`, which moves the order to `PROCESSING`, then ship it with `PATCH /api/orders/{id}/status?status=SHIPPED`.
 
 ### Order totals
 

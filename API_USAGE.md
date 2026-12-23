@@ -444,6 +444,20 @@ Authorization: Bearer {token}
 - Un pago `COMPLETED` pasa la orden de `PENDING` a `PROCESSING`.
 - Los pagos se registran de forma manual (`MANUAL-...`); para usar un proveedor, implementar `PaymentGateway` como bean `@Primary`.
 
+### Administración de órdenes (ADMIN)
+
+```bash
+GET /api/admin/orders?status=PROCESSING&page=0&size=10
+GET /api/admin/orders/1
+GET /api/admin/payments?status=PENDING&page=0&size=10
+Authorization: Bearer {token}
+```
+
+- Las listas son páginas, de lo más reciente a lo más antiguo (tamaño máximo 100). `status` es opcional; un valor desconocido devuelve `400`.
+- Una orden incluye lo que ve su cliente más `customer` (`id`, `email`, `firstName`, `lastName`, `phone`) y `payments`. Un pago incluye también `orderNumber` y `customerEmail`.
+
+Para procesar una transferencia: buscar el pago con `status=PENDING`, confirmarlo con `PATCH /api/payments/{id}/status?status=COMPLETED`, que pasa la orden a `PROCESSING`, y enviarla con `PATCH /api/orders/{id}/status?status=SHIPPED`.
+
 ### Impuestos y envío
 
 `totalAmount = subtotal + taxAmount + shippingCost`. Se configuran con `TAX_RATE` (fracción, p. ej. `0.0825`) y `SHIPPING_FEE` (monto fijo); ambos valen `0` por defecto.

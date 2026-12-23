@@ -29,7 +29,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("SELECT o FROM Order o WHERE o.id = :id AND o.user.id = :userId")
     Optional<Order> findByIdAndUserIdForUpdate(@Param("id") Long id, @Param("userId") Long userId);
     List<Order> findByUserId(Long userId);
-    List<Order> findByOrderStatus(OrderStatus orderStatus);
+    Page<Order> findByOrderStatus(OrderStatus orderStatus, Pageable pageable);
     Page<Order> findByUserId(Long userId, Pageable pageable);
 
     long countByUserIdAndOrderStatus(Long userId, OrderStatus orderStatus);

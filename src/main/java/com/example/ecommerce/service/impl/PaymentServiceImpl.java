@@ -81,7 +81,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (payment.getPaymentStatus() == PaymentStatus.COMPLETED) {
             advanceOrder(order);
         }
-        return mapToResponse(payment);
+        return PaymentMapper.toResponse(payment);
     }
 
     @Override
@@ -90,7 +90,7 @@ public class PaymentServiceImpl implements PaymentService {
         Order order = orderRepository.findByIdAndUserId(orderId, user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
         return paymentRepository.findByOrderId(order.getId()).stream()
-                .map(PaymentServiceImpl::mapToResponse)
+                .map(PaymentMapper::toResponse)
                 .toList();
     }
 
@@ -134,7 +134,7 @@ public class PaymentServiceImpl implements PaymentService {
             order.setOrderStatus(OrderStatus.REFUNDED);
             orderRepository.save(order);
         }
-        return mapToResponse(paymentRepository.save(payment));
+        return PaymentMapper.toResponse(paymentRepository.save(payment));
     }
 
     /** A paid order that is still pending moves on to processing. */
@@ -148,18 +148,5 @@ public class PaymentServiceImpl implements PaymentService {
     private User findUser(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-    }
-
-    private static PaymentResponse mapToResponse(Payment payment) {
-        return PaymentResponse.builder()
-                .id(payment.getId())
-                .orderId(payment.getOrder().getId())
-                .paymentMethod(payment.getPaymentMethod().getMethodName())
-                .transactionId(payment.getTransactionId())
-                .status(payment.getPaymentStatus())
-                .amount(payment.getAmount())
-                .currency(payment.getCurrency())
-                .paymentDate(payment.getPaymentDate())
-                .build();
     }
 }
