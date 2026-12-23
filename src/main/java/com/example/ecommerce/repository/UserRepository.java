@@ -43,4 +43,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("UPDATE User u SET u.emailVerifiedAt = :verifiedAt "
             + "WHERE u.id = :id AND u.emailVerifiedAt IS NULL AND u.isActive = true")
     int markEmailVerified(@Param("id") Long id, @Param("verifiedAt") Instant verifiedAt);
+
+    /** Changes only the profile columns. Returns 0 when the user is gone. */
+    @Modifying
+    @Query("UPDATE User u SET u.firstName = :firstName, u.lastName = :lastName, u.phone = :phone "
+            + "WHERE u.email = :email")
+    int updateProfile(@Param("email") String email, @Param("firstName") String firstName,
+                      @Param("lastName") String lastName, @Param("phone") String phone);
 }

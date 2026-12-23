@@ -10,7 +10,7 @@ A comprehensive e-commerce REST API built with Spring Boot 4.1, featuring JWT au
 - **PATCH Endpoints** - Partial updates for products and order status
 - **Flyway Migrations** - Version-controlled database schema management
 - **Login rate limiting** - Failed logins limited per email and IP, per email, and per IP
-- **Accounts** - Email verification and registration limit per IP
+- **Accounts** - Email verification, registration limit per IP, profile and password change
 - **Soft delete** - Deleting a product keeps order history
 - **Docker Compose** - Easy setup for PostgreSQL and Redis
 - **3NF Database** - 13 normalized tables with optimized indexes
@@ -87,7 +87,7 @@ src/main/java/com/example/ecommerce/
 | Who | Endpoints |
 |---|---|
 | Anyone | `POST /api/auth/**`, `GET /api/products/{id}`, `GET /api/products/slug/{slug}`, `GET /api/products/active`, `GET /api/products/search`, `GET /api/categories/**` |
-| Logged-in users | cart, orders, addresses, payments for their own orders, `GET /api/payment-methods`, `POST /api/auth/logout-all` |
+| Logged-in users | cart, orders, addresses, payments for their own orders, `GET /api/payment-methods`, `POST /api/auth/logout-all`, `GET`/`PUT /api/users/me`, `PUT /api/users/me/password` |
 | `ADMIN` | `GET /api/products` (all, including inactive), product create/update/delete, category creation, order and payment status updates |
 
 Failed logins are limited every 15 minutes to 5 per email and IP, 20 per email, and 50 per IP (which stops password spraying across many accounts); further attempts return `429` with a `Retry-After` header. IPs that logged in to an account successfully in the last 30 days are exempt from the per-email and per-IP limits for that account, so neither failures from elsewhere nor a shared IP (office, NAT) blocked for spraying can lock the owner out. A password reset clears the account's counters and its known IPs. Behind a reverse proxy, set `server.tomcat.remoteip.internal-proxies` to the proxy's address; otherwise every client appears to come from the proxy's IP and the per-IP limit applies to all of them. Counters are kept in Redis (emails stored as SHA-256 hashes), so all instances share them and they survive restarts. If Redis is unreachable, limiting fails open: logins keep working and a warning is logged.
@@ -197,6 +197,19 @@ Content-Type: application/json
 Returns `204` and invalidates every token issued to the user so far, so anyone logged in with the old password is logged out. It also marks the email verified and clears the user's failed-login counters, lifting any login lockout. Returns `400` with `"Invalid or expired reset token"` when the token is unknown, already used, or expired.
 
 Emails are sent by SMTP. Outside the `dev` profile, `MAIL_HOST`, `MAIL_FROM`, `PASSWORD_RESET_URL` and `EMAIL_VERIFICATION_URL` are required and the app does not start without them; `MAIL_PORT` defaults to `587` with SMTP auth and STARTTLS on (`MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS`). Sending is best-effort, so the mail server is left out of `/actuator/health`. In development (`./gradlew bootRun`, `dev` profile), `compose.yaml` runs Mailpit, which catches every email: open http://localhost:8025 to read them.
+
+### Profile
+
+```http
+GET /api/users/me
+PUT /api/users/me            # body: { "firstName": "John", "lastName": "Doe", "phone": "1234567890" }
+PUT /api/users/me/password   # body: { "currentPassword": "...", "newPassword": "..." }
+Authorization: Bearer {token}
+```
+
+- The profile returns `id`, `email`, `firstName`, `lastName`, `phone`, `emailVerified` and `createdAt`.
+- `firstName` and `lastName` are required (at most 100 characters); `phone` is optional (at most 20) and omitting it clears it.
+- Changing the password returns `204` and invalidates every token, including the one used. A wrong current password returns `400` with `"Current password is incorrect"` and counts as a failed login, so guessing ends in `429`.
 
 ### Products
 

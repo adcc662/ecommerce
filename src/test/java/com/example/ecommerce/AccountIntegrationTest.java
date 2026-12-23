@@ -13,12 +13,15 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.endsWith;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Accounts end to end, with only the mail server faked. */
+/** Email verification, password rules, profile and password change, with only the mail server faked. */
 class AccountIntegrationTest extends IntegrationTest {
 
     private static final String VERIFY_LINK = "http://localhost:3000/verify-email?token=";
@@ -46,6 +49,11 @@ class AccountIntegrationTest extends IntegrationTest {
 
     private ResultActions login(String email, String password) throws Exception {
         return postJson("/api/auth/login", "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password));
+    }
+
+    private ResultActions changePassword(Customer customer, String current, String next) throws Exception {
+        return send(customer, put("/api/users/me/password"),
+                "{\"currentPassword\":\"%s\",\"newPassword\":\"%s\"}".formatted(current, next));
     }
 
     private List<String> sentTokens(String email, String link) {
@@ -77,6 +85,10 @@ class AccountIntegrationTest extends IntegrationTest {
 
     private boolean verified(Customer customer) {
         return scalar("select count(*) from users where id = ? and email_verified_at is not null", customer.id()) == 1;
+    }
+
+    private String passwordHash(Customer customer) {
+        return db.queryForObject("select password_hash from users where id = ?", String.class, customer.id());
     }
 
     // Email verification
@@ -213,6 +225,62 @@ class AccountIntegrationTest extends IntegrationTest {
     // Profile
 
     @Test
+    void customersReadAndChangeTheirProfile() throws Exception {
+        Customer customer = register();
+
+        send(customer, get("/api/users/me")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(customer.id()))
+                .andExpect(jsonPath("$.email").value(customer.email()))
+                .andExpect(jsonPath("$.firstName").value("Test"))
+                .andExpect(jsonPath("$.lastName").value("Buyer"))
+                .andExpect(jsonPath("$.phone").isEmpty())
+                .andExpect(jsonPath("$.emailVerified").value(false))
+                .andExpect(jsonPath("$.createdAt").value(endsWith("Z")))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+
+        send(customer, put("/api/users/me"), """
+                {"firstName":"%s","lastName":"%s","phone":"%s"}
+                """.formatted("f".repeat(100), "l".repeat(100), "1".repeat(20)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstName").value("f".repeat(100)))
+                .andExpect(jsonPath("$.lastName").value("l".repeat(100)))
+                .andExpect(jsonPath("$.phone").value("1".repeat(20)))
+                .andExpect(jsonPath("$.email").value(customer.email()));
+        send(customer, get("/api/users/me")).andExpect(jsonPath("$.phone").value("1".repeat(20)));
+
+        send(customer, put("/api/users/me"), "{\"firstName\":\"Ana\",\"lastName\":\"Garcia\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phone").isEmpty());
+        assertThat(db.queryForMap("select first_name, last_name, phone from users where id = ?", customer.id()))
+                .containsEntry("first_name", "Ana").containsEntry("last_name", "Garcia").containsEntry("phone", null);
+    }
+
+    @Test
+    void profileChangesAreValidated() throws Exception {
+        Customer customer = register();
+
+        send(customer, put("/api/users/me"), """
+                {"firstName":"%s","lastName":" ","phone":"%s"}
+                """.formatted("f".repeat(101), "1".repeat(21)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.firstName").exists())
+                .andExpect(jsonPath("$.errors.lastName").exists())
+                .andExpect(jsonPath("$.errors.phone").exists());
+        send(customer, put("/api/users/me"), "{\"lastName\":\"%s\"}".formatted("l".repeat(101)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.firstName").exists())
+                .andExpect(jsonPath("$.errors.lastName").exists());
+
+        send(customer, get("/api/users/me")).andExpect(jsonPath("$.firstName").value("Test"));
+    }
+
+    @Test
+    void theProfileNeedsAToken() throws Exception {
+        mvc.perform(get("/api/users/me")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/users/me/password")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void registerLimitsFieldLengths() throws Exception {
         String email = "a".repeat(60) + "@" + ("b".repeat(60) + ".").repeat(4) + "com";
 
@@ -224,5 +292,48 @@ class AccountIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.errors.firstName").exists())
                 .andExpect(jsonPath("$.errors.lastName").exists())
                 .andExpect(jsonPath("$.errors.phone").exists());
+    }
+
+    // Password change
+
+    @Test
+    void changingThePasswordRevokesEveryToken() throws Exception {
+        Customer customer = register();
+
+        changePassword(customer, PASSWORD, NEW_PASSWORD).andExpect(status().isNoContent());
+
+        send(customer, get("/api/users/me")).andExpect(status().isUnauthorized());
+        login(customer.email(), PASSWORD).andExpect(status().isUnauthorized());
+        login(customer.email(), NEW_PASSWORD).andExpect(status().isOk());
+        assertThat(verified(customer)).isFalse();
+    }
+
+    @Test
+    void aTooShortOrTooLongNewPasswordChangesNothing() throws Exception {
+        Customer customer = register();
+        String hash = passwordHash(customer);
+
+        changePassword(customer, PASSWORD, TOO_LONG).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.newPassword").value("Password must be at most 72 bytes"));
+        changePassword(customer, PASSWORD, "short").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.newPassword").value("Password must be at least 8 characters"));
+
+        assertThat(passwordHash(customer)).isEqualTo(hash);
+        send(customer, get("/api/users/me")).andExpect(status().isOk());
+    }
+
+    @Test
+    void wrongCurrentPasswordsCountAsFailedLogins() throws Exception {
+        Customer customer = register();
+        String hash = passwordHash(customer);
+
+        for (int i = 0; i < 5; i++) {
+            changePassword(customer, "not-my-password", NEW_PASSWORD).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Current password is incorrect"));
+        }
+
+        changePassword(customer, PASSWORD, NEW_PASSWORD).andExpect(status().isTooManyRequests());
+        login(customer.email(), PASSWORD).andExpect(status().isTooManyRequests());
+        assertThat(passwordHash(customer)).isEqualTo(hash);
     }
 }

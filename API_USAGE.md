@@ -121,6 +121,19 @@ Content-Type: application/json
 
 Devuelve `204`, invalida todos los tokens JWT emitidos al usuario, marca el email como verificado y limpia sus intentos de login fallidos (levanta el bloqueo). Devuelve `400` con `"Invalid or expired reset token"` si el token no existe, ya se usó o expiró.
 
+### Perfil
+
+```bash
+GET /api/users/me
+PUT /api/users/me            # { "firstName": "Juan", "lastName": "Pérez", "phone": "1234567890" }
+PUT /api/users/me/password   # { "currentPassword": "...", "newPassword": "..." }
+Authorization: Bearer {token}
+```
+
+- El perfil devuelve `id`, `email`, `firstName`, `lastName`, `phone`, `emailVerified` y `createdAt`.
+- `firstName` y `lastName` son obligatorios (máximo 100 caracteres); `phone` es opcional (máximo 20) y, si se omite, se borra.
+- Cambiar la contraseña devuelve `204` e invalida todos los tokens, incluido el usado. Una contraseña actual incorrecta devuelve `400` con `"Current password is incorrect"` y cuenta como login fallido, así que probar contraseñas termina en `429`.
+
 ### Productos
 
 #### Crear Producto (requiere autenticación)
