@@ -195,7 +195,7 @@ class UnpaidOrderTest {
 
         // The user row is locked before counting, so parallel checkouts cannot all pass the check
         InOrder lockThenCount = inOrder(userRepository, orderRepository);
-        lockThenCount.verify(userRepository).lockForCheckout(1L);
+        lockThenCount.verify(userRepository).lockById(1L);
         lockThenCount.verify(orderRepository).countByUserIdAndOrderStatus(1L, OrderStatus.PENDING);
         verify(productRepository, never()).findByIdForUpdate(anyLong());
         verify(orderRepository, never()).save(any());

@@ -73,7 +73,7 @@ public class OrderServiceImpl implements OrderService {
 
         // One checkout at a time per customer: a retry finds the order the first request created,
         // and parallel requests cannot all pass the limits on unpaid orders
-        userRepository.lockForCheckout(user.getId());
+        userRepository.lockById(user.getId());
         if (idempotencyKey != null) {
             Optional<Order> original = orderRepository.findByUserIdAndIdempotencyKey(user.getId(), idempotencyKey);
             if (original.isPresent()) {
