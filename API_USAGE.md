@@ -406,7 +406,7 @@ Authorization: Bearer {token}
 
 Cancela una orden propia mientras sigue `PENDING` (sin pagar) y devuelve su stock. Devuelve `409` si la orden ya está pagada.
 
-Las órdenes sin pagar se cancelan automáticamente tras `ORDER_PENDING_TTL` (por defecto `30m`) y su stock vuelve a la venta. Cada cliente puede tener como máximo `ORDER_MAX_PENDING_PER_USER` (por defecto `3`) órdenes sin pagar; si no, el checkout devuelve `409`.
+Las órdenes sin pagar se cancelan automáticamente tras `ORDER_PENDING_TTL` (por defecto `30m`) y su stock vuelve a la venta. Mientras esperan un pago fuera de línea (`bank_transfer`, `cash_on_delivery`), el límite es `ORDER_OFFLINE_PENDING_TTL` (por defecto `7d`). Cada cliente puede tener como máximo `ORDER_MAX_PENDING_PER_USER` (por defecto `3`) órdenes sin pagar; si no, el checkout devuelve `409`.
 
 #### Actualizar Estado de Orden (PATCH)
 ```bash
@@ -432,6 +432,7 @@ PATCH /api/payments/1/status?status=COMPLETED    # ADMIN: COMPLETED, FAILED, REF
 Authorization: Bearer {token}
 ```
 
+- `GET /api/payment-methods` devuelve `offline: true` para los métodos que se pagan fuera de la aplicación. Un administrador confirma esos pagos, o pasa a `PROCESSING` una orden contra entrega para enviarla antes de cobrarla.
 - Solo se pagan órdenes `PENDING`, por su total. Una orden tiene como máximo un pago activo; otro intento devuelve `409`.
 - Un pago `COMPLETED` pasa la orden de `PENDING` a `PROCESSING`.
 - Los pagos se registran de forma manual (`MANUAL-...`); para usar un proveedor, implementar `PaymentGateway` como bean `@Primary`.

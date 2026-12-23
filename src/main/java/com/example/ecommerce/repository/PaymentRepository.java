@@ -20,6 +20,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Long> findOrderIdById(@Param("id") Long id);
 
     boolean existsByOrderIdAndPaymentStatusIn(Long orderId, Collection<PaymentStatus> statuses);
+    boolean existsByOrderIdAndPaymentStatusAndPaymentMethodIsOfflineTrue(Long orderId, PaymentStatus status);
     Optional<Payment> findByTransactionId(String transactionId);
     List<Payment> findByPaymentStatus(PaymentStatus paymentStatus);
 }

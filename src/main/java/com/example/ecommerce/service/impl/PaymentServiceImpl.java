@@ -44,7 +44,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     public List<PaymentMethodResponse> getPaymentMethods() {
         return paymentMethodRepository.findByIsActiveTrue().stream()
-                .map(method -> new PaymentMethodResponse(method.getId(), method.getMethodName()))
+                .map(method -> new PaymentMethodResponse(method.getId(), method.getMethodName(), method.getIsOffline()))
                 .toList();
     }
 

@@ -32,9 +32,18 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     long countByUserIdAndOrderStatus(Long userId, OrderStatus orderStatus);
 
-    /** Ids of unpaid orders created before the cutoff, in id order after afterId (keyset paging). */
-    @Query("SELECT o.id FROM Order o WHERE o.orderStatus = com.example.ecommerce.models.enums.OrderStatus.PENDING "
-            + "AND o.createdAt < :cutoff AND o.id > :afterId ORDER BY o.id")
-    List<Long> findPendingIdsCreatedBefore(@Param("cutoff") Instant cutoff, @Param("afterId") long afterId,
-                                           Pageable pageable);
+    /**
+     * Ids of unpaid orders created before the cutoff, in id order after afterId (keyset paging).
+     * Orders waiting for an offline payment are listed only if created before the earlier offlineCutoff.
+     */
+    @Query("""
+            SELECT o.id FROM Order o
+            WHERE o.orderStatus = OrderStatus.PENDING AND o.id > :afterId AND o.createdAt < :cutoff
+              AND (o.createdAt < :offlineCutoff OR NOT EXISTS (
+                  SELECT 1 FROM Payment p
+                  WHERE p.order = o AND p.paymentStatus = PaymentStatus.PENDING AND p.paymentMethod.isOffline = true))
+            ORDER BY o.id
+            """)
+    List<Long> findExpiredPendingIds(@Param("cutoff") Instant cutoff, @Param("offlineCutoff") Instant offlineCutoff,
+                                     @Param("afterId") long afterId, Pageable pageable);
 }

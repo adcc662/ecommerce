@@ -61,13 +61,14 @@ class UnpaidOrderTest {
     @Spy
     private PricingProperties pricing = new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO);
     @Spy
-    private OrderProperties orderProperties = new OrderProperties(Duration.ofMinutes(30), 3);
+    private OrderProperties orderProperties = new OrderProperties(Duration.ofMinutes(30), Duration.ofDays(7), 3);
 
     @InjectMocks
     private OrderServiceImpl orderService;
 
     private static final User USER = User.builder().id(1L).email("a@example.com").build();
-    private static final Instant CUTOFF = Instant.parse("2026-11-24T12:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-11-24T12:30:00Z");
+    private static final Instant CUTOFF = NOW.minus(Duration.ofMinutes(30));
 
     private Product product;
     private Payment pendingPayment;
@@ -99,7 +100,7 @@ class UnpaidOrderTest {
         Order order = pendingOrder(CUTOFF.minus(Duration.ofMinutes(1)));
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
 
-        assertThat(orderService.expireUnpaidOrder(99L, CUTOFF)).isTrue();
+        assertThat(orderService.expireUnpaidOrder(99L, NOW)).isTrue();
 
         assertCancelledAndStockRestored(order);
     }
@@ -109,7 +110,7 @@ class UnpaidOrderTest {
         Order order = Order.builder().id(99L).orderStatus(OrderStatus.PROCESSING).createdAt(CUTOFF.minus(Duration.ofHours(1))).build();
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
 
-        assertThat(orderService.expireUnpaidOrder(99L, CUTOFF)).isFalse();
+        assertThat(orderService.expireUnpaidOrder(99L, NOW)).isFalse();
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PROCESSING);
         verify(productRepository, never()).findByIdForUpdate(anyLong());
@@ -121,7 +122,7 @@ class UnpaidOrderTest {
         Order order = Order.builder().id(99L).orderStatus(OrderStatus.PENDING).createdAt(CUTOFF.plusSeconds(1)).build();
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
 
-        assertThat(orderService.expireUnpaidOrder(99L, CUTOFF)).isFalse();
+        assertThat(orderService.expireUnpaidOrder(99L, NOW)).isFalse();
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PENDING);
         verify(orderRepository, never()).save(any());
@@ -131,7 +132,7 @@ class UnpaidOrderTest {
     void deletedOrderIsSkipped() {
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
-        assertThat(orderService.expireUnpaidOrder(99L, CUTOFF)).isFalse();
+        assertThat(orderService.expireUnpaidOrder(99L, NOW)).isFalse();
     }
 
     // Customer cancels their own unpaid order

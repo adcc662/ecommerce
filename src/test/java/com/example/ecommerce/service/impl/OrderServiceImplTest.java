@@ -54,7 +54,7 @@ class OrderServiceImplTest {
     private PricingProperties pricing = new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO);
     @org.mockito.Spy
     private com.example.ecommerce.config.OrderProperties orderProperties =
-            new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), 3);
+            new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3);
 
     @InjectMocks
     private OrderServiceImpl orderService;

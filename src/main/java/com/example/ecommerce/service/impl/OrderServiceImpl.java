@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -219,11 +220,17 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
-    public boolean expireUnpaidOrder(Long id, Instant cutoff) {
-        // Re-checked under the lock: the order may have been paid or cancelled since it was listed
+    public boolean expireUnpaidOrder(Long id, Instant now) {
+        // Re-checked under the lock: since it was listed, the order may have been paid, cancelled,
+        // or started to wait for an offline payment
         Order order = orderRepository.findByIdForUpdate(id).orElse(null);
-        if (order == null || order.getOrderStatus() != OrderStatus.PENDING
-                || order.getCreatedAt() == null || !order.getCreatedAt().isBefore(cutoff)) {
+        if (order == null || order.getOrderStatus() != OrderStatus.PENDING) {
+            return false;
+        }
+        boolean awaitsOfflinePayment = paymentRepository
+                .existsByOrderIdAndPaymentStatusAndPaymentMethodIsOfflineTrue(id, PaymentStatus.PENDING);
+        Duration timeToPay = awaitsOfflinePayment ? orderProperties.offlinePendingTtl() : orderProperties.pendingTtl();
+        if (!order.getCreatedAt().isBefore(now.minus(timeToPay))) {
             return false;
         }
         cancel(order);

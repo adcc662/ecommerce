@@ -472,6 +472,7 @@ Cancels the caller's own order while it is still `PENDING` (unpaid), returns its
 
 **Unpaid orders and stock:** checkout takes the stock right away, so unpaid orders are limited:
 - An order still `PENDING` after `ORDER_PENDING_TTL` (default `30m`) is cancelled automatically and its stock returns to sale. A background job checks every minute.
+- While it waits for an offline payment (`bank_transfer`, `cash_on_delivery`), the limit is `ORDER_OFFLINE_PENDING_TTL` (default `7d`) instead. The app does not start if this one is shorter.
 - A customer may have at most `ORDER_MAX_PENDING_PER_USER` (default `3`) unpaid orders. Another checkout returns `409` with `"You have too many unpaid orders. Pay or cancel one before placing another."`
 
 #### Update Order Status
@@ -492,6 +493,7 @@ PATCH /api/payments/{id}/status?status=COMPLETED   # ADMIN: COMPLETED, FAILED, R
 Authorization: Bearer {token}
 ```
 
+- `GET /api/payment-methods` returns `offline: true` for methods paid outside the application. An admin confirms those payments, or moves a cash-on-delivery order to `PROCESSING` to ship it before it is paid.
 - Only `PENDING` orders can be paid, for their full total. An order has at most one active (`PENDING` or `COMPLETED`) payment; a second attempt returns `409`.
 - Status changes: `PENDING` → `COMPLETED` or `FAILED`; `COMPLETED` → `REFUNDED`.
 - A `COMPLETED` payment moves a `PENDING` order to `PROCESSING`. A payment of a `CANCELLED` or `REFUNDED` order cannot be completed (`409`).
@@ -561,6 +563,9 @@ All tables include:
 | `REGISTRATION_MAX_PER_IP_PER_HOUR` | no (default 10) | Registrations per client IP per hour |
 | `TAX_RATE` | no (default 0) | Tax as a fraction of the subtotal, `0`–`1` (e.g. `0.0825`) |
 | `SHIPPING_FEE` | no (default 0) | Flat shipping fee per order, `>= 0` |
+| `ORDER_PENDING_TTL` | no (default 30m) | Time to pay an order before it is cancelled |
+| `ORDER_OFFLINE_PENDING_TTL` | no (default 7d) | The same while waiting for a bank transfer or cash on delivery |
+| `ORDER_MAX_PENDING_PER_USER` | no (default 3) | Unpaid orders a customer may have at once |
 
 Registered users default to the `USER` role. Behind a reverse proxy, `X-Forwarded-*` headers are
 trusted only from private-network addresses (`server.forward-headers-strategy=native`).

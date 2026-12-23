@@ -15,6 +15,6 @@ public interface OrderService {
     /** Cancels the caller's own order while it is still unpaid (PENDING) and returns its stock. */
     OrderResponse cancelMyOrder(Long id, String userEmail);
 
-    /** Cancels the order if it is still unpaid and was created before the cutoff; true when cancelled. */
-    boolean expireUnpaidOrder(Long id, Instant cutoff);
+    /** Cancels the order if it is still unpaid and its time to pay is over; true when cancelled. */
+    boolean expireUnpaidOrder(Long id, Instant now);
 }

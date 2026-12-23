@@ -23,7 +23,7 @@ class UnpaidOrderExpiryJobTest {
     private final OrderRepository orderRepository = mock(OrderRepository.class);
     private final OrderService orderService = mock(OrderService.class);
     private final UnpaidOrderExpiryJob job = new UnpaidOrderExpiryJob(
-            orderRepository, orderService, new OrderProperties(Duration.ofMinutes(30), 3));
+            orderRepository, orderService, new OrderProperties(Duration.ofMinutes(30), Duration.ofDays(7), 3));
 
     private static List<Long> ids(long fromInclusive, long toInclusive) {
         return LongStream.rangeClosed(fromInclusive, toInclusive).boxed().toList();
@@ -31,25 +31,28 @@ class UnpaidOrderExpiryJobTest {
 
     @Test
     void expiresEveryPendingOrderOlderThanTheTtlPageByPage() {
-        when(orderRepository.findPendingIdsCreatedBefore(any(), eq(0L), any(Pageable.class))).thenReturn(ids(1, 100));
-        when(orderRepository.findPendingIdsCreatedBefore(any(), eq(100L), any(Pageable.class))).thenReturn(ids(101, 102));
+        when(orderRepository.findExpiredPendingIds(any(), any(), eq(0L), any(Pageable.class))).thenReturn(ids(1, 100));
+        when(orderRepository.findExpiredPendingIds(any(), any(), eq(100L), any(Pageable.class))).thenReturn(ids(101, 102));
 
-        Instant before = Instant.now().minus(Duration.ofMinutes(30));
+        Instant before = Instant.now();
         int expired = job.expireUnpaidOrders();
-        Instant after = Instant.now().minus(Duration.ofMinutes(30));
+        Instant after = Instant.now();
 
         assertThat(expired).isZero(); // the mocked service reports nothing actually cancelled
         for (long id = 1; id <= 102; id++) {
             verify(orderService).expireUnpaidOrder(eq(id), any());
         }
         var cutoff = org.mockito.ArgumentCaptor.forClass(Instant.class);
-        verify(orderRepository).findPendingIdsCreatedBefore(cutoff.capture(), eq(0L), any(Pageable.class));
-        assertThat(cutoff.getValue()).isBetween(before, after);
+        var offlineCutoff = org.mockito.ArgumentCaptor.forClass(Instant.class);
+        verify(orderRepository).findExpiredPendingIds(
+                cutoff.capture(), offlineCutoff.capture(), eq(0L), any(Pageable.class));
+        assertThat(cutoff.getValue().plus(Duration.ofMinutes(30))).isBetween(before, after);
+        assertThat(offlineCutoff.getValue().plus(Duration.ofDays(7))).isBetween(before, after);
     }
 
     @Test
     void oneFailingOrderDoesNotStopTheOthers() {
-        when(orderRepository.findPendingIdsCreatedBefore(any(), eq(0L), any(Pageable.class))).thenReturn(List.of(1L, 2L));
+        when(orderRepository.findExpiredPendingIds(any(), any(), eq(0L), any(Pageable.class))).thenReturn(List.of(1L, 2L));
         doThrow(new RuntimeException("boom")).when(orderService).expireUnpaidOrder(eq(1L), any());
         when(orderService.expireUnpaidOrder(eq(2L), any())).thenReturn(true);
 
