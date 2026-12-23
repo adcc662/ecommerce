@@ -18,6 +18,7 @@ public class ShoppingCartController {
     private final ShoppingCartService shoppingCartService;
 
     @PostMapping("/add")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<CartItemResponse> addToCart(
             @RequestParam Long productId,
             @RequestParam Integer quantity,
@@ -37,6 +38,7 @@ public class ShoppingCartController {
     }
 
     @DeleteMapping("/remove")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> removeFromCart(
             @RequestParam Long productId,
             Authentication authentication) {
@@ -52,6 +54,7 @@ public class ShoppingCartController {
     }
 
     @DeleteMapping("/clear")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> clearCart(Authentication authentication) {
         String userEmail = authentication.getName();
         shoppingCartService.clearCart(userEmail);

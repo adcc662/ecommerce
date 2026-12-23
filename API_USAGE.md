@@ -8,7 +8,9 @@
 ```
 
 `bootRun` levanta PostgreSQL y Redis desde `compose.yaml` y usa el perfil `dev`, que incluye un
-secreto JWT solo para desarrollo. La aplicación estará disponible en `http://localhost:8080`.
+secreto JWT solo para desarrollo. La aplicación estará disponible en `http://localhost:8080` y su
+documentación interactiva (Swagger UI) en `http://localhost:8080/swagger-ui.html`. En otros perfiles la
+documentación está desactivada, salvo con `API_DOCS_ENABLED=true`, que la hace pública.
 
 ### 2. Ejecutar como contenedor
 ```bash
@@ -34,6 +36,38 @@ Content-Type: application/json
   "phone": "1234567890"
 }
 ```
+
+El email no distingue mayúsculas: se guarda en minúsculas, así que `Usuario@ejemplo.com` y `usuario@ejemplo.com` son la misma cuenta.
+
+Límites: `email` 255 caracteres; `password` mínimo 8 caracteres y máximo 72 bytes en UTF-8 (las letras acentuadas y los emojis ocupan más de uno); `firstName` y `lastName` 100; `phone` 20. Una contraseña de más de 72 bytes devuelve `400` con `"Password must be at most 72 bytes"`, también al restablecerla o cambiarla.
+
+Cada IP puede registrarse `REGISTRATION_MAX_PER_IP_PER_HOUR` veces por hora (por defecto `10`); cuentan todas las solicitudes válidas, incluidos los duplicados. Al superar el límite se devuelve `429` con `Retry-After` y `"Too many registrations from this address. Try again later."`.
+
+El registro envía un correo de verificación. Sin verificar se puede iniciar sesión y usar el carrito, pero no crear órdenes.
+
+#### Verificar email
+```bash
+POST /api/auth/verify-email
+Content-Type: application/json
+
+{
+  "token": "token-del-enlace"
+}
+```
+
+El correo enlaza a `EMAIL_VERIFICATION_URL?token=...`. El token es de un solo uso y expira en 24 horas. Devuelve `204`, o `400` con `"Invalid or expired verification token"`. Fuera del perfil `dev`, `EMAIL_VERIFICATION_URL` es obligatoria (compose usa por defecto `http://localhost:3000/verify-email`).
+
+#### Reenviar el correo de verificación
+```bash
+POST /api/auth/resend-verification
+Content-Type: application/json
+
+{
+  "email": "usuario@ejemplo.com"
+}
+```
+
+Siempre devuelve `202`. Solo una cuenta activa y sin verificar recibe un enlace nuevo, que invalida el anterior. Máximo 3 solicitudes por email cada 15 minutos.
 
 #### Login
 ```bash
@@ -87,7 +121,20 @@ Content-Type: application/json
 }
 ```
 
-Devuelve `204`, invalida todos los tokens JWT emitidos al usuario y limpia sus intentos de login fallidos (levanta el bloqueo). Devuelve `400` con `"Invalid or expired reset token"` si el token no existe, ya se usó o expiró.
+Devuelve `204`, invalida todos los tokens JWT emitidos al usuario, marca el email como verificado y limpia sus intentos de login fallidos (levanta el bloqueo). Devuelve `400` con `"Invalid or expired reset token"` si el token no existe, ya se usó o expiró.
+
+### Perfil
+
+```bash
+GET /api/users/me
+PUT /api/users/me            # { "firstName": "Juan", "lastName": "Pérez", "phone": "1234567890" }
+PUT /api/users/me/password   # { "currentPassword": "...", "newPassword": "..." }
+Authorization: Bearer {token}
+```
+
+- El perfil devuelve `id`, `email`, `firstName`, `lastName`, `phone`, `emailVerified` y `createdAt`.
+- `firstName` y `lastName` son obligatorios (máximo 100 caracteres); `phone` es opcional (máximo 20) y, si se omite, se borra.
+- Cambiar la contraseña devuelve `204` e invalida todos los tokens, incluido el usado. Una contraseña actual incorrecta devuelve `400` con `"Current password is incorrect"` y cuenta como login fallido, así que probar contraseñas termina en `429`.
 
 ### Productos
 
@@ -173,10 +220,11 @@ Content-Type: application/json
   "description": "Descripción actualizada",
   "slug": "laptop-dell-xps-13",
   "sku": "DELL-XPS13-001",
-  "price": 1399.99,
-  "stockQuantity": 45
+  "price": 1399.99
 }
 ```
+
+PUT y PATCH no modifican el stock: un cuerpo con `stockQuantity` devuelve `400`. El stock inicial se define con `POST`.
 
 #### Actualizar Producto Parcial (PATCH)
 ```bash
@@ -185,19 +233,29 @@ Authorization: Bearer {token}
 Content-Type: application/json
 
 {
-  "price": 1099.99,
-  "stockQuantity": 40
+  "price": 1099.99
 }
 ```
 
 Campos que puedes actualizar con PATCH:
 - `name`, `description`, `slug`, `sku`
 - `price`, `discountPrice`
-- `stockQuantity`, `weight`, `dimensions`
+- `weight`, `dimensions`
 - `isActive`, `subcategoryId`
 
-Los valores se validan por tipo: `stockQuantity` debe ser entero, `isActive` booleano y los precios numéricos.
+Los valores se validan por tipo: `isActive` debe ser booleano y los precios numéricos.
 `discountPrice` debe ser menor que `price`. Un campo desconocido devuelve `400`.
+
+#### Modificar Stock (ADMIN)
+```bash
+PATCH /api/products/1/stock
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{ "change": -3 }
+```
+
+Suma o resta unidades y devuelve el producto, sin deshacer las ventas realizadas entretanto. `change` es un número entero; si falta, es cero o tiene decimales, devuelve `400`; un resultado menor que cero devuelve `409` con `"Stock cannot go below 0: current stock is N"`.
 
 #### Eliminar Producto
 ```bash
@@ -274,6 +332,34 @@ DELETE /api/cart/clear
 Authorization: Bearer {token}
 ```
 
+### Favoritos
+
+```bash
+GET    /api/favorites?page=0&size=10   # productos activos, los añadidos más recientemente primero (máximo 100)
+PUT    /api/favorites/1                # 204; se puede repetir
+DELETE /api/favorites/1                # 204, aunque no fuera favorito
+Authorization: Bearer {token}
+```
+
+Añadir un producto inexistente o inactivo devuelve `404`.
+
+### Reseñas
+
+```bash
+GET    /api/products/1/reviews?page=0&size=10   # público, las más recientes primero (máximo 100)
+PUT    /api/products/1/reviews/mine             # crea o reemplaza su reseña
+DELETE /api/products/1/reviews/mine             # 204, o 404 "Review not found"
+```
+
+```json
+{ "rating": 5, "title": "Excelente", "comment": "Cumple su función" }
+```
+
+- `rating` (un número entero de 1 a 5) es obligatorio; `title` (máximo 255) y `comment` (máximo 5000) son opcionales. PUT y DELETE requieren token.
+- La consulta devuelve `averageRating` (un decimal, `null` sin reseñas), `reviewCount` y la página `reviews`. El autor se muestra con el nombre y la inicial del apellido (`"Ana G."`).
+- `verifiedPurchase` es `true` si, al escribir la reseña, el autor tenía una orden `DELIVERED` con el producto.
+- Un producto inexistente o inactivo devuelve `404` `"Product not found"`.
+
 ### Órdenes
 
 #### Crear Orden
@@ -298,13 +384,24 @@ Content-Type: application/json
 }
 ```
 
+El email del cliente debe estar verificado; si no, devuelve `403` con `"Verify your email before placing an order"`.
+
 Una orden puede tener como máximo 100 productos distintos; si no, devuelve `400`.
+
+Los productos ordenados se quitan del carrito del cliente; el resto se mantiene. Un checkout fallido no cambia nada.
+
+Para reintentar sin duplicar la orden, enviar el encabezado `Idempotency-Key` con un valor aleatorio nuevo por orden, por ejemplo un UUID (de 1 a 100 caracteres). Si no llega respuesta, repetir la misma solicitud con la misma clave: devuelve la orden original y no descuenta más stock. La misma clave con otro contenido devuelve `409` con `"Idempotency-Key was already used for a different order"`.
+
+La respuesta incluye `shippingAddress`, `billingAddress` y, por cada artículo, `productId`, `productName` y `productSku`. La orden guarda su propia copia de esos datos, así que editar una dirección o renombrar un producto después no la modifica.
 
 #### Obtener Mis Órdenes
 ```bash
 GET /api/orders/my-orders
+GET /api/orders/my-orders?paginated=true&page=0&size=10
 Authorization: Bearer {token}
 ```
+
+De la más reciente a la más antigua. Sin parámetros devuelve un arreglo con las 100 más recientes; con `paginated=true`, cualquier página (tamaño máximo 100).
 
 #### Obtener Orden por ID
 ```bash
@@ -320,7 +417,7 @@ Authorization: Bearer {token}
 
 Cancela una orden propia mientras sigue `PENDING` (sin pagar) y devuelve su stock. Devuelve `409` si la orden ya está pagada.
 
-Las órdenes sin pagar se cancelan automáticamente tras `ORDER_PENDING_TTL` (por defecto `30m`) y su stock vuelve a la venta. Cada cliente puede tener como máximo `ORDER_MAX_PENDING_PER_USER` (por defecto `3`) órdenes sin pagar; si no, el checkout devuelve `409`.
+Las órdenes sin pagar se cancelan automáticamente tras `ORDER_PENDING_TTL` (por defecto `30m`) y su stock vuelve a la venta. Mientras esperan un pago fuera de línea (`bank_transfer`, `cash_on_delivery`), el límite es `ORDER_OFFLINE_PENDING_TTL` (por defecto `7d`); si ese pago falla, vuelve a aplicarse el primero. Cada cliente puede tener como máximo `ORDER_MAX_PENDING_PER_USER` (por defecto `3`) órdenes sin pagar, que en conjunto pueden retener hasta `ORDER_MAX_PENDING_UNITS_PER_USER` (por defecto `100`) unidades; si no, el checkout devuelve `409`.
 
 #### Actualizar Estado de Orden (PATCH)
 ```bash
@@ -346,9 +443,26 @@ PATCH /api/payments/1/status?status=COMPLETED    # ADMIN: COMPLETED, FAILED, REF
 Authorization: Bearer {token}
 ```
 
+- `GET /api/payment-methods` devuelve `offline: true` para los métodos que se pagan fuera de la aplicación. Un administrador confirma esos pagos, o pasa a `PROCESSING` una orden contra entrega para enviarla antes de cobrarla.
 - Solo se pagan órdenes `PENDING`, por su total. Una orden tiene como máximo un pago activo; otro intento devuelve `409`.
 - Un pago `COMPLETED` pasa la orden de `PENDING` a `PROCESSING`.
-- Los pagos se registran de forma manual (`MANUAL-...`); para usar un proveedor, implementar `PaymentGateway` como bean `@Primary`.
+- Un reembolso que el proveedor aún no confirmó deja el pago en `REFUND_PENDING`. Estos pagos se encuentran con `GET /api/admin/payments?status=REFUND_PENDING`, y el reembolso se repite con `PATCH /api/payments/{id}/status?status=REFUNDED`.
+- Si el proveedor no puede iniciar un pago, este queda en `FAILED` y la respuesta es `502`; el cliente puede volver a pagar. Si la orden se cancela mientras el proveedor cobra, el dinero se reembolsa.
+- Los pagos se registran de forma manual (`MANUAL-...`): un administrador los confirma y devuelve el dinero de los reembolsos por su cuenta. Para usar un proveedor, implementar `PaymentGateway` (`initiate` y `refund`) como bean `@Primary`.
+
+### Administración de órdenes (ADMIN)
+
+```bash
+GET /api/admin/orders?status=PROCESSING&page=0&size=10
+GET /api/admin/orders/1
+GET /api/admin/payments?status=PENDING&page=0&size=10
+Authorization: Bearer {token}
+```
+
+- Las listas son páginas, de lo más reciente a lo más antiguo (tamaño máximo 100). `status` es opcional; un valor desconocido devuelve `400`.
+- Una orden incluye lo que ve su cliente más `customer` (`id`, `email`, `firstName`, `lastName`, `phone`) y `payments`. Un pago incluye también `orderNumber` y `customerEmail`.
+
+Para procesar una transferencia: buscar el pago con `status=PENDING`, confirmarlo con `PATCH /api/payments/{id}/status?status=COMPLETED`, que pasa la orden a `PROCESSING`, y enviarla con `PATCH /api/orders/{id}/status?status=SHIPPED`.
 
 ### Impuestos y envío
 

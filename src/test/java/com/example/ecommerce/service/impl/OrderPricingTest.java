@@ -12,12 +12,16 @@ import com.example.ecommerce.repository.OrderItemRepository;
 import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.PaymentRepository;
 import com.example.ecommerce.repository.ProductRepository;
+import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,10 +40,11 @@ class OrderPricingTest {
 
     private Order placeOrder(String taxRate, String shippingFee, String unitPrice, int quantity) {
         OrderServiceImpl service = new OrderServiceImpl(orderRepository, userRepository, productRepository,
-                addressRepository, orderItemRepository, mock(PaymentRepository.class),
+                addressRepository, orderItemRepository, mock(PaymentRepository.class), mock(ShoppingCartRepository.class),
                 new PricingProperties(new BigDecimal(taxRate), new BigDecimal(shippingFee)),
-                new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), 3));
-        User user = User.builder().id(10L).email("u@example.com").build();
+                new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100),
+                mock(RefundProcessor.class), TransactionOperations.withoutTransaction());
+        User user = User.builder().id(10L).email("u@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Address address = Address.builder().id(1L).user(user).build();
         Product product = Product.builder().id(3L).name("P").price(new BigDecimal(unitPrice))
                 .stockQuantity(100).isActive(true).build();
@@ -53,7 +58,7 @@ class OrderPricingTest {
 
         service.createOrder(OrderRequest.builder().shippingAddressId(1L).billingAddressId(1L)
                 .items(List.of(OrderItemRequest.builder().productId(3L).quantity(quantity).build())).build(),
-                "u@example.com");
+                "u@example.com", null);
         return captured[0];
     }
 

@@ -32,8 +32,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     public CartItemResponse addToCart(String userEmail, Long productId, Integer quantity) {
         validateQuantity(quantity);
 
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = lockUser(userEmail);
 
         Product product = productRepository.findById(productId)
                 .filter(p -> Boolean.TRUE.equals(p.getIsActive()))
@@ -65,8 +64,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     public CartItemResponse updateCartItem(String userEmail, Long productId, Integer quantity) {
         validateQuantity(quantity);
 
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = lockUser(userEmail);
 
         ShoppingCart cart = shoppingCartRepository.findByUserIdAndProductId(user.getId(), productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Cart item not found"));
@@ -79,8 +77,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     @Override
     @Transactional
     public void removeFromCart(String userEmail, Long productId) {
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = lockUser(userEmail);
 
         ShoppingCart cart = shoppingCartRepository.findByUserIdAndProductId(user.getId(), productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Cart item not found"));
@@ -102,10 +99,17 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
     @Override
     @Transactional
     public void clearCart(String userEmail) {
-        User user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = lockUser(userEmail);
 
         shoppingCartRepository.deleteByUserId(user.getId());
+    }
+
+    /** Cart changes run one at a time per customer, and never during a checkout, which removes the lines it orders. */
+    private User lockUser(String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        userRepository.lockById(user.getId());
+        return user;
     }
 
     private static void validateQuantity(Integer quantity) {

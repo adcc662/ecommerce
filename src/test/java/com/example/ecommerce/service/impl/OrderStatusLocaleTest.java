@@ -8,9 +8,12 @@ import com.example.ecommerce.repository.OrderItemRepository;
 import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.PaymentRepository;
 import com.example.ecommerce.repository.ProductRepository;
+import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -38,8 +41,10 @@ class OrderStatusLocaleTest {
         Locale.setDefault(Locale.forLanguageTag("tr-TR"));
         OrderServiceImpl service = new OrderServiceImpl(orderRepository, mock(UserRepository.class),
                 mock(ProductRepository.class), mock(AddressRepository.class), orderItemRepository,
-                mock(PaymentRepository.class), new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO),
-                new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), 3));
+                mock(PaymentRepository.class), mock(ShoppingCartRepository.class),
+                new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO),
+                new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100),
+                mock(RefundProcessor.class), TransactionOperations.withoutTransaction());
         Order order = Order.builder().id(99L).orderStatus(OrderStatus.PROCESSING).build();
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
         when(orderItemRepository.findByOrderId(99L)).thenReturn(List.of());

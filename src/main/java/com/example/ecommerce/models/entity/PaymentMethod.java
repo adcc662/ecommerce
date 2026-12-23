@@ -26,6 +26,11 @@ public class PaymentMethod {
     @Builder.Default
     private Boolean isActive = true;
 
+    /** Paid outside the application, which can take days: bank transfer, cash on delivery. */
+    @Column(name = "is_offline", nullable = false)
+    @Builder.Default
+    private Boolean isOffline = false;
+
     @OneToMany(mappedBy = "paymentMethod", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Payment> payments = new ArrayList<>();

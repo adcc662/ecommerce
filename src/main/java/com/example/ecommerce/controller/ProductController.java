@@ -1,12 +1,13 @@
 package com.example.ecommerce.controller;
 
 import com.example.ecommerce.models.dto.request.ProductRequest;
+import com.example.ecommerce.models.dto.request.StockChangeRequest;
 import com.example.ecommerce.models.dto.response.ProductResponse;
 import com.example.ecommerce.service.ProductService;
+import com.example.ecommerce.util.Paging;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -25,7 +26,6 @@ public class ProductController {
 
     private static final Set<String> ALLOWED_SORT_FIELDS =
             Set.of("id", "name", "price", "stockQuantity", "createdAt");
-    private static final int MAX_PAGE_SIZE = 100;
 
     private final ProductService productService;
 
@@ -33,13 +33,13 @@ public class ProductController {
         if (!ALLOWED_SORT_FIELDS.contains(sortBy)) {
             throw new IllegalArgumentException("Invalid sort field: " + sortBy);
         }
-        int cappedSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Sort sort = sortDir.equalsIgnoreCase("DESC") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
-        return PageRequest.of(Math.max(page, 0), cappedSize, sort);
+        return Paging.of(page, size, sort);
     }
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<ProductResponse> createProduct(@Valid @RequestBody ProductRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(productService.createProduct(request));
     }
@@ -58,6 +58,14 @@ public class ProductController {
             @PathVariable Long id,
             @RequestBody Map<String, Object> updates) {
         return ResponseEntity.ok(productService.patchProduct(id, updates));
+    }
+
+    @PatchMapping("/{id}/stock")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ProductResponse> changeStock(
+            @PathVariable Long id,
+            @Valid @RequestBody StockChangeRequest request) {
+        return ResponseEntity.ok(productService.changeStock(id, request.getChange()));
     }
 
     @GetMapping("/{id}")
@@ -125,6 +133,7 @@ public class ProductController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> deleteProduct(@PathVariable Long id) {
         productService.deleteProduct(id);
         return ResponseEntity.noContent().build();

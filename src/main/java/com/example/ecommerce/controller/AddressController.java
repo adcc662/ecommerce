@@ -25,6 +25,7 @@ public class AddressController {
     }
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<AddressResponse> createAddress(
             @Valid @RequestBody AddressRequest request,
             Authentication authentication) {
@@ -41,6 +42,7 @@ public class AddressController {
     }
 
     @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> deleteAddress(@PathVariable Long id, Authentication authentication) {
         addressService.deleteAddress(authentication.getName(), id);
         return ResponseEntity.noContent().build();

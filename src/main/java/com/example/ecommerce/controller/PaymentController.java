@@ -27,6 +27,7 @@ public class PaymentController {
     }
 
     @PostMapping("/orders/{orderId}/payments")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<PaymentResponse> createPayment(
             @PathVariable Long orderId,
             @Valid @RequestBody PaymentRequest request,

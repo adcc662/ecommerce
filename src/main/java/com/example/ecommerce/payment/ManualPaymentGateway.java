@@ -1,11 +1,8 @@
 package com.example.ecommerce.payment;
 
-import com.example.ecommerce.models.entity.Order;
-import com.example.ecommerce.models.entity.PaymentMethod;
 import com.example.ecommerce.models.enums.PaymentStatus;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
@@ -17,7 +14,12 @@ import java.util.UUID;
 public class ManualPaymentGateway implements PaymentGateway {
 
     @Override
-    public PaymentInitiation initiate(Order order, PaymentMethod method, BigDecimal amount) {
+    public PaymentInitiation initiate(PaymentCharge charge) {
         return new PaymentInitiation("MANUAL-" + UUID.randomUUID(), PaymentStatus.PENDING);
+    }
+
+    /** Nothing to call: whoever refunds or cancels the order returns the money by hand. */
+    @Override
+    public void refund(PaymentRefund refund) {
     }
 }

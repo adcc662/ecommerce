@@ -8,11 +8,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 /**
- * Cancels unpaid orders older than app.orders.pending-ttl so the stock they hold returns to sale.
+ * Cancels unpaid orders whose time to pay is over, so the stock they hold returns to sale: after
+ * app.orders.pending-ttl, or app.orders.offline-pending-ttl while they wait for an offline payment.
  * Each order is cancelled in its own transaction under a row lock, so the job is safe to run on
  * several instances at once and a payment completing at the same moment is never lost.
  */
@@ -32,22 +33,25 @@ public class UnpaidOrderExpiryJob {
     public void run() {
         int expired = expireUnpaidOrders();
         if (expired > 0) {
-            log.info("Cancelled {} unpaid orders older than {}", expired, orderProperties.pendingTtl());
+            log.info("Cancelled {} unpaid orders", expired);
         }
     }
 
     /** Returns how many orders were cancelled. */
     public int expireUnpaidOrders() {
-        LocalDateTime cutoff = LocalDateTime.now().minus(orderProperties.pendingTtl());
+        Instant now = Instant.now();
+        Instant cutoff = now.minus(orderProperties.pendingTtl());
+        Instant offlineCutoff = now.minus(orderProperties.offlinePendingTtl());
         int expired = 0;
         long afterId = 0;
         List<Long> ids;
         do {
             // Keyset paging by id: a failing order is skipped instead of being fetched again forever
-            ids = orderRepository.findPendingIdsCreatedBefore(cutoff, afterId, PageRequest.ofSize(PAGE_SIZE));
+            ids = orderRepository.findExpiredPendingIds(
+                    cutoff, offlineCutoff, afterId, PageRequest.ofSize(PAGE_SIZE));
             for (Long id : ids) {
                 try {
-                    if (orderService.expireUnpaidOrder(id, cutoff)) {
+                    if (orderService.expireUnpaidOrder(id, now)) {
                         expired++;
                     }
                 } catch (RuntimeException ex) {

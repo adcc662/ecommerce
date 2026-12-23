@@ -13,15 +13,19 @@ import com.example.ecommerce.repository.AddressRepository;
 import com.example.ecommerce.repository.OrderItemRepository;
 import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.ProductRepository;
+import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Spy;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,18 +54,25 @@ class OrderServiceImplTest {
     @Mock
     private OrderItemRepository orderItemRepository;
 
+    @Mock
+    private ShoppingCartRepository shoppingCartRepository;
+
     @Spy
     private PricingProperties pricing = new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO);
     @org.mockito.Spy
     private com.example.ecommerce.config.OrderProperties orderProperties =
-            new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), 3);
+            new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100);
+    @Mock
+    private RefundProcessor refundProcessor;
+    @Spy
+    private TransactionOperations transactions = TransactionOperations.withoutTransaction();
 
     @InjectMocks
     private OrderServiceImpl orderService;
 
     @Test
     void getOrderByIdScopesLookupToAuthenticatedUser() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Order order = Order.builder()
                 .id(99L)
                 .orderNumber("ORD-123")
@@ -83,7 +94,7 @@ class OrderServiceImplTest {
 
     @Test
     void createOrderRejectsAddressThatDoesNotBelongToUser() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         OrderRequest request = OrderRequest.builder()
                 .shippingAddressId(1L)
                 .billingAddressId(2L)
@@ -93,7 +104,7 @@ class OrderServiceImplTest {
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(addressRepository.findByIdAndUserId(1L, 10L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(request, "user@example.com"))
+        assertThatThrownBy(() -> orderService.createOrder(request, "user@example.com", null))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Shipping address not found");
 
@@ -102,7 +113,7 @@ class OrderServiceImplTest {
 
     @Test
     void createOrderDecrementsProductStockInsideCheckout() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Address address = Address.builder().id(1L).user(user).build();
         Product product = Product.builder()
                 .id(3L)
@@ -123,7 +134,7 @@ class OrderServiceImplTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(orderItemRepository.findByOrderId(any())).thenReturn(List.of());
 
-        orderService.createOrder(request, "user@example.com");
+        orderService.createOrder(request, "user@example.com", null);
 
         assertThat(product.getStockQuantity()).isEqualTo(3);
         verify(productRepository).save(product);
@@ -198,7 +209,7 @@ class OrderServiceImplTest {
     }
 
     private void assertCreateOrderRejectsInvalidQuantity(Integer quantity) {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Address address = Address.builder().id(1L).user(user).build();
         OrderRequest request = OrderRequest.builder()
                 .shippingAddressId(1L)
@@ -209,7 +220,7 @@ class OrderServiceImplTest {
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(addressRepository.findByIdAndUserId(1L, 10L)).thenReturn(Optional.of(address));
 
-        assertThatThrownBy(() -> orderService.createOrder(request, "user@example.com"))
+        assertThatThrownBy(() -> orderService.createOrder(request, "user@example.com", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Quantity must be at least 1");
 

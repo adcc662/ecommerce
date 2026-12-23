@@ -18,7 +18,9 @@ import com.example.ecommerce.repository.OrderItemRepository;
 import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.PaymentRepository;
 import com.example.ecommerce.repository.ProductRepository;
+import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -27,10 +29,11 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -57,23 +60,30 @@ class UnpaidOrderTest {
     @Mock
     private OrderItemRepository orderItemRepository;
     @Mock
+    private ShoppingCartRepository shoppingCartRepository;
+    @Mock
     private PaymentRepository paymentRepository;
     @Spy
     private PricingProperties pricing = new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO);
     @Spy
-    private OrderProperties orderProperties = new OrderProperties(Duration.ofMinutes(30), 3);
+    private OrderProperties orderProperties = new OrderProperties(Duration.ofMinutes(30), Duration.ofDays(7), 3, 100);
+    @Mock
+    private RefundProcessor refundProcessor;
+    @Spy
+    private TransactionOperations transactions = TransactionOperations.withoutTransaction();
 
     @InjectMocks
     private OrderServiceImpl orderService;
 
-    private static final User USER = User.builder().id(1L).email("a@example.com").build();
-    private static final LocalDateTime CUTOFF = LocalDateTime.of(2026, 11, 24, 12, 0);
+    private static final User USER = User.builder().id(1L).email("a@example.com").emailVerifiedAt(Instant.EPOCH).build();
+    private static final Instant NOW = Instant.parse("2026-11-24T12:30:00Z");
+    private static final Instant CUTOFF = NOW.minus(Duration.ofMinutes(30));
 
     private Product product;
     private Payment pendingPayment;
 
     /** A PENDING order of 3 units whose product has 2 left in stock, with one payment in progress. */
-    private Order pendingOrder(LocalDateTime createdAt) {
+    private Order pendingOrder(Instant createdAt) {
         Order order = Order.builder().id(99L).user(USER).orderStatus(OrderStatus.PENDING).createdAt(createdAt).build();
         product = Product.builder().id(5L).name("P5").price(BigDecimal.TEN).stockQuantity(2).isActive(true).build();
         OrderItem item = OrderItem.builder().order(order).product(product).quantity(3)
@@ -96,20 +106,20 @@ class UnpaidOrderTest {
 
     @Test
     void unpaidOrderOlderThanTheCutoffIsCancelledAndItsStockReturned() {
-        Order order = pendingOrder(CUTOFF.minusMinutes(1));
+        Order order = pendingOrder(CUTOFF.minus(Duration.ofMinutes(1)));
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
 
-        assertThat(orderService.expireUnpaidOrder(99L, CUTOFF)).isTrue();
+        assertThat(orderService.expireUnpaidOrder(99L, NOW)).isTrue();
 
         assertCancelledAndStockRestored(order);
     }
 
     @Test
     void orderPaidMeanwhileIsNotExpired() {
-        Order order = Order.builder().id(99L).orderStatus(OrderStatus.PROCESSING).createdAt(CUTOFF.minusHours(1)).build();
+        Order order = Order.builder().id(99L).orderStatus(OrderStatus.PROCESSING).createdAt(CUTOFF.minus(Duration.ofHours(1))).build();
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
 
-        assertThat(orderService.expireUnpaidOrder(99L, CUTOFF)).isFalse();
+        assertThat(orderService.expireUnpaidOrder(99L, NOW)).isFalse();
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PROCESSING);
         verify(productRepository, never()).findByIdForUpdate(anyLong());
@@ -121,7 +131,7 @@ class UnpaidOrderTest {
         Order order = Order.builder().id(99L).orderStatus(OrderStatus.PENDING).createdAt(CUTOFF.plusSeconds(1)).build();
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.of(order));
 
-        assertThat(orderService.expireUnpaidOrder(99L, CUTOFF)).isFalse();
+        assertThat(orderService.expireUnpaidOrder(99L, NOW)).isFalse();
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PENDING);
         verify(orderRepository, never()).save(any());
@@ -131,7 +141,7 @@ class UnpaidOrderTest {
     void deletedOrderIsSkipped() {
         when(orderRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
-        assertThat(orderService.expireUnpaidOrder(99L, CUTOFF)).isFalse();
+        assertThat(orderService.expireUnpaidOrder(99L, NOW)).isFalse();
     }
 
     // Customer cancels their own unpaid order
@@ -179,13 +189,13 @@ class UnpaidOrderTest {
         OrderRequest request = OrderRequest.builder().shippingAddressId(1L).billingAddressId(1L)
                 .items(List.of(OrderItemRequest.builder().productId(5L).quantity(1).build())).build();
 
-        assertThatThrownBy(() -> orderService.createOrder(request, "a@example.com"))
+        assertThatThrownBy(() -> orderService.createOrder(request, "a@example.com", null))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("You have too many unpaid orders. Pay or cancel one before placing another.");
 
         // The user row is locked before counting, so parallel checkouts cannot all pass the check
         InOrder lockThenCount = inOrder(userRepository, orderRepository);
-        lockThenCount.verify(userRepository).lockForCheckout(1L);
+        lockThenCount.verify(userRepository).lockById(1L);
         lockThenCount.verify(orderRepository).countByUserIdAndOrderStatus(1L, OrderStatus.PENDING);
         verify(productRepository, never()).findByIdForUpdate(anyLong());
         verify(orderRepository, never()).save(any());
@@ -195,7 +205,7 @@ class UnpaidOrderTest {
     void stockReturningOperationsEvictTheProductCache() throws NoSuchMethodException {
         for (var method : List.of(
                 OrderServiceImpl.class.getMethod("cancelMyOrder", Long.class, String.class),
-                OrderServiceImpl.class.getMethod("expireUnpaidOrder", Long.class, LocalDateTime.class))) {
+                OrderServiceImpl.class.getMethod("expireUnpaidOrder", Long.class, Instant.class))) {
             CacheEvict evict = method.getAnnotation(CacheEvict.class);
             assertThat(evict).as(method.getName()).isNotNull();
             assertThat(evict.value()).containsExactly("products");

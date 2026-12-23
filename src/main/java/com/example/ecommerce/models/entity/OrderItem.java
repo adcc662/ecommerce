@@ -29,6 +29,13 @@ public class OrderItem {
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
 
+    /** Name and SKU as they were at checkout; the product may be renamed later. */
+    @Column(name = "product_name", nullable = false)
+    private String productName;
+
+    @Column(name = "product_sku", length = 100)
+    private String productSku;
+
     @Column(nullable = false)
     private Integer quantity;
 

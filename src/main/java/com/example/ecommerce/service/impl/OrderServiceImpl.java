@@ -3,28 +3,36 @@ package com.example.ecommerce.service.impl;
 import com.example.ecommerce.config.OrderProperties;
 import com.example.ecommerce.config.PricingProperties;
 import com.example.ecommerce.exception.ConflictException;
+import com.example.ecommerce.exception.EmailNotVerifiedException;
 import com.example.ecommerce.exception.ResourceNotFoundException;
 import com.example.ecommerce.models.dto.request.OrderRequest;
-import com.example.ecommerce.models.dto.response.OrderItemResponse;
 import com.example.ecommerce.models.dto.response.OrderResponse;
 import com.example.ecommerce.models.entity.*;
 import com.example.ecommerce.models.enums.OrderStatus;
 import com.example.ecommerce.models.enums.PaymentStatus;
 import com.example.ecommerce.repository.*;
 import com.example.ecommerce.service.OrderService;
+import com.example.ecommerce.service.RefundProcessor;
+import com.example.ecommerce.util.Paging;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -34,24 +42,46 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class OrderServiceImpl implements OrderService {
 
+    private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 100;
+
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
     private final AddressRepository addressRepository;
     private final OrderItemRepository orderItemRepository;
     private final PaymentRepository paymentRepository;
+    private final ShoppingCartRepository shoppingCartRepository;
     private final PricingProperties pricing;
     private final OrderProperties orderProperties;
+    private final RefundProcessor refundProcessor;
+    private final TransactionOperations transactions;
 
     @Override
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
-    public OrderResponse createOrder(OrderRequest request, String userEmail) {
+    public OrderResponse createOrder(OrderRequest request, String userEmail, String idempotencyKey) {
+        if (idempotencyKey != null
+                && (idempotencyKey.isBlank() || idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH)) {
+            throw new IllegalArgumentException(
+                    "Idempotency-Key must have 1 to " + MAX_IDEMPOTENCY_KEY_LENGTH + " characters");
+        }
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.getEmailVerifiedAt() == null) {
+            throw new EmailNotVerifiedException("Verify your email before placing an order");
+        }
 
-        // Unpaid orders hold stock; capping them stops one account from emptying the catalog
-        userRepository.lockForCheckout(user.getId());
+        // One checkout at a time per customer: a retry finds the order the first request created,
+        // and parallel requests cannot all pass the limits on unpaid orders
+        userRepository.lockById(user.getId());
+        if (idempotencyKey != null) {
+            Optional<Order> original = orderRepository.findByUserIdAndIdempotencyKey(user.getId(), idempotencyKey);
+            if (original.isPresent()) {
+                return repeatCheckout(original.get(), request);
+            }
+        }
+
+        // Unpaid orders hold stock; capping their number and their units stops one account from emptying the catalog
         if (orderRepository.countByUserIdAndOrderStatus(user.getId(), OrderStatus.PENDING)
                 >= orderProperties.maxPendingPerUser()) {
             throw new ConflictException("You have too many unpaid orders. Pay or cancel one before placing another.");
@@ -63,17 +93,11 @@ public class OrderServiceImpl implements OrderService {
         Address billingAddress = addressRepository.findByIdAndUserId(request.getBillingAddressId(), user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Billing address not found"));
 
-        for (var itemRequest : request.getItems()) {
-            if (itemRequest == null || itemRequest.getQuantity() == null || itemRequest.getQuantity() < 1) {
-                throw new IllegalArgumentException("Quantity must be at least 1");
-            }
-        }
-
-        // One line per product, locked in ascending id order so concurrent
-        // checkouts of the same products cannot deadlock.
-        Map<Long, Integer> quantities = new TreeMap<>();
-        for (var itemRequest : request.getItems()) {
-            quantities.merge(itemRequest.getProductId(), itemRequest.getQuantity(), Math::addExact);
+        SortedMap<Long, Integer> quantities = quantitiesByProduct(request);
+        long units = quantities.values().stream().mapToLong(Integer::longValue).sum();
+        if (orderItemRepository.countPendingUnits(user.getId()) + units > orderProperties.maxPendingUnitsPerUser()) {
+            throw new ConflictException("Unpaid orders can hold at most " + orderProperties.maxPendingUnitsPerUser()
+                    + " units in total. Order fewer units, or pay or cancel another order first.");
         }
 
         BigDecimal subtotal = BigDecimal.ZERO;
@@ -81,9 +105,12 @@ public class OrderServiceImpl implements OrderService {
         Order order = Order.builder()
                 .user(user)
                 .orderNumber(generateOrderNumber())
+                .idempotencyKey(idempotencyKey)
                 .orderStatus(OrderStatus.PENDING)
                 .shippingAddress(shippingAddress)
                 .billingAddress(billingAddress)
+                .shipTo(OrderAddress.copyOf(shippingAddress))
+                .billTo(OrderAddress.copyOf(billingAddress))
                 .subtotal(BigDecimal.ZERO)
                 .taxAmount(BigDecimal.ZERO)
                 .shippingCost(BigDecimal.ZERO)
@@ -92,6 +119,7 @@ public class OrderServiceImpl implements OrderService {
 
         order = orderRepository.save(order);
 
+        // Products are locked in ascending id order, so concurrent checkouts of the same products cannot deadlock
         for (Map.Entry<Long, Integer> line : quantities.entrySet()) {
             int quantity = line.getValue();
             Product product = productRepository.findByIdForUpdate(line.getKey())
@@ -115,6 +143,8 @@ public class OrderServiceImpl implements OrderService {
             OrderItem orderItem = OrderItem.builder()
                     .order(order)
                     .product(product)
+                    .productName(product.getName())
+                    .productSku(product.getSku())
                     .quantity(quantity)
                     .unitPrice(unitPrice)
                     .discountAmount(BigDecimal.ZERO)
@@ -131,8 +161,34 @@ public class OrderServiceImpl implements OrderService {
         order.setShippingCost(shipping);
         order.setTotalAmount(subtotal.add(tax).add(shipping));
         orderRepository.save(order);
+        shoppingCartRepository.deleteProducts(user.getId(), quantities.keySet());
 
         return mapToResponse(order);
+    }
+
+    /** A retry gets the original order back. The same key with other contents is a mistake of the client. */
+    private OrderResponse repeatCheckout(Order original, OrderRequest request) {
+        List<OrderItem> items = orderItemRepository.findByOrderId(original.getId());
+        Map<Long, Integer> ordered = items.stream()
+                .collect(Collectors.toMap(item -> item.getProduct().getId(), OrderItem::getQuantity));
+        if (!original.getShippingAddress().getId().equals(request.getShippingAddressId())
+                || !original.getBillingAddress().getId().equals(request.getBillingAddressId())
+                || !ordered.equals(quantitiesByProduct(request))) {
+            throw new ConflictException("Idempotency-Key was already used for a different order");
+        }
+        return OrderMapper.toResponse(original, items);
+    }
+
+    /** One entry per product in ascending id order; repeated lines of a product are added up. */
+    private static SortedMap<Long, Integer> quantitiesByProduct(OrderRequest request) {
+        SortedMap<Long, Integer> quantities = new TreeMap<>();
+        for (var line : request.getItems()) {
+            if (line == null || line.getQuantity() == null || line.getQuantity() < 1) {
+                throw new IllegalArgumentException("Quantity must be at least 1");
+            }
+            quantities.merge(line.getProductId(), line.getQuantity(), Math::addExact);
+        }
+        return quantities;
     }
 
     @Override
@@ -146,26 +202,28 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public List<OrderResponse> getUserOrders(String userEmail) {
+    public Page<OrderResponse> getUserOrders(String userEmail, int page, int size) {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        List<Order> orders = orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
-        if (orders.isEmpty()) {
-            return List.of();
-        }
+        Page<Order> orders = orderRepository.findByUserId(user.getId(), Paging.newestFirst(page, size, "createdAt"));
         Map<Long, List<OrderItem>> itemsByOrder = orderItemRepository
-                .findWithProductByOrderIdIn(orders.stream().map(Order::getId).toList()).stream()
+                .findByOrderIdIn(orders.map(Order::getId).toList()).stream()
                 .collect(Collectors.groupingBy(item -> item.getOrder().getId()));
-        return orders.stream()
-                .map(order -> mapToResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
-                .collect(Collectors.toList());
+        return orders.map(order -> OrderMapper.toResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())));
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NEVER)
     @CacheEvict(value = "products", allEntries = true)
     public OrderResponse updateOrderStatus(Long id, String status) {
+        OrderResponse response = transactions.execute(tx -> changeStatus(id, status));
+        // Only now, with the change committed and no lock held, is the payment provider asked for refunds
+        refundProcessor.refundOrder(id);
+        return response;
+    }
+
+    private OrderResponse changeStatus(Long id, String status) {
         // Locked so a concurrent payment update cannot complete a payment of an order being cancelled
         Order order = orderRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
@@ -216,11 +274,17 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
-    public boolean expireUnpaidOrder(Long id, LocalDateTime cutoff) {
-        // Re-checked under the lock: the order may have been paid or cancelled since it was listed
+    public boolean expireUnpaidOrder(Long id, Instant now) {
+        // Re-checked under the lock: since it was listed, the order may have been paid, cancelled,
+        // or started to wait for an offline payment
         Order order = orderRepository.findByIdForUpdate(id).orElse(null);
-        if (order == null || order.getOrderStatus() != OrderStatus.PENDING
-                || order.getCreatedAt() == null || !order.getCreatedAt().isBefore(cutoff)) {
+        if (order == null || order.getOrderStatus() != OrderStatus.PENDING) {
+            return false;
+        }
+        boolean awaitsOfflinePayment = paymentRepository
+                .existsByOrderIdAndPaymentStatusAndPaymentMethodIsOfflineTrue(id, PaymentStatus.PENDING);
+        Duration timeToPay = awaitsOfflinePayment ? orderProperties.offlinePendingTtl() : orderProperties.pendingTtl();
+        if (!order.getCreatedAt().isBefore(now.minus(timeToPay))) {
             return false;
         }
         cancel(order);
@@ -248,14 +312,17 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    /** A closed order keeps no open money: pending payments fail, completed ones are refunded. */
+    /**
+     * A closed order keeps no open money: pending payments fail, completed ones wait for their refund, which
+     * RefundProcessor sends once this is committed.
+     */
     private void settlePayments(Order order) {
         List<Payment> changed = new ArrayList<>();
         for (Payment payment : paymentRepository.findByOrderId(order.getId())) {
             PaymentStatus settled = switch (payment.getPaymentStatus()) {
                 case PENDING -> PaymentStatus.FAILED;
-                case COMPLETED -> PaymentStatus.REFUNDED;
-                case FAILED, REFUNDED -> null;
+                case COMPLETED -> PaymentStatus.REFUND_PENDING;
+                case FAILED, REFUND_PENDING, REFUNDED -> null;
             };
             if (settled != null) {
                 payment.setPaymentStatus(settled);
@@ -272,31 +339,6 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private OrderResponse mapToResponse(Order order) {
-        return mapToResponse(order, orderItemRepository.findByOrderId(order.getId()));
-    }
-
-    private OrderResponse mapToResponse(Order order, List<OrderItem> orderItems) {
-        List<OrderItemResponse> items = orderItems.stream()
-                .map(item -> OrderItemResponse.builder()
-                        .id(item.getId())
-                        .productName(item.getProduct().getName())
-                        .quantity(item.getQuantity())
-                        .unitPrice(item.getUnitPrice())
-                        .discountAmount(item.getDiscountAmount())
-                        .subtotal(item.getSubtotal())
-                        .build())
-                .collect(Collectors.toList());
-
-        return OrderResponse.builder()
-                .id(order.getId())
-                .orderNumber(order.getOrderNumber())
-                .orderStatus(order.getOrderStatus())
-                .subtotal(order.getSubtotal())
-                .taxAmount(order.getTaxAmount())
-                .shippingCost(order.getShippingCost())
-                .totalAmount(order.getTotalAmount())
-                .items(items)
-                .createdAt(order.getCreatedAt())
-                .build();
+        return OrderMapper.toResponse(order, orderItemRepository.findByOrderId(order.getId()));
     }
 }

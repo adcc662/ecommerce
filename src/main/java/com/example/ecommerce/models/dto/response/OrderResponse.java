@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @Data
@@ -22,6 +22,8 @@ public class OrderResponse {
     private BigDecimal taxAmount;
     private BigDecimal shippingCost;
     private BigDecimal totalAmount;
+    private OrderAddressResponse shippingAddress;
+    private OrderAddressResponse billingAddress;
     private List<OrderItemResponse> items;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 }

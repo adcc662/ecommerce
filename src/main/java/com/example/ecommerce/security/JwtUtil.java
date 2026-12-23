@@ -1,5 +1,6 @@
 package com.example.ecommerce.security;
 
+import com.example.ecommerce.util.Emails;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -31,8 +32,9 @@ public class JwtUtil {
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
+    /** The account's email. Normalized, since older tokens carry it as the customer typed it. */
     public String extractUsername(String token) {
-        return extractClaim(token, Claims::getSubject);
+        return Emails.normalize(extractClaim(token, Claims::getSubject));
     }
 
     public Date extractExpiration(String token) {

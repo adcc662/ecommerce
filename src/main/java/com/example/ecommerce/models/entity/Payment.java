@@ -6,12 +6,11 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Entity
 @Table(name = "payments", indexes = {
         @Index(name = "idx_payments_order_id", columnList = "order_id"),
-        @Index(name = "idx_payments_transaction_id", columnList = "transaction_id"),
         @Index(name = "idx_payments_status", columnList = "payment_status")
 })
 @Getter
@@ -37,7 +36,7 @@ public class Payment {
     private String transactionId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "payment_status", length = 20)
+    @Column(name = "payment_status", nullable = false, length = 20)
     private PaymentStatus paymentStatus;
 
     @Column(nullable = false, precision = 10, scale = 2)
@@ -49,5 +48,5 @@ public class Payment {
 
     @CreationTimestamp
     @Column(name = "payment_date", updatable = false)
-    private LocalDateTime paymentDate;
+    private Instant paymentDate;
 }

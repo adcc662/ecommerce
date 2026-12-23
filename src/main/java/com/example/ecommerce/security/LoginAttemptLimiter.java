@@ -1,13 +1,13 @@
 package com.example.ecommerce.security;
 
 import com.example.ecommerce.exception.TooManyRequestsException;
+import com.example.ecommerce.util.Emails;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -17,7 +17,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -43,15 +42,6 @@ public class LoginAttemptLimiter {
     static final Duration KNOWN_IP_TTL = Duration.ofDays(30);
     static final Duration WINDOW = Duration.ofMinutes(15);
     private static final String KEY_PREFIX = "login-fail:";
-
-    /** Increments a counter and starts its window on the first failure, atomically. */
-    private static final RedisScript<Long> INCREMENT = RedisScript.of("""
-            local failures = redis.call('INCR', KEYS[1])
-            if failures == 1 then
-              redis.call('PEXPIRE', KEYS[1], ARGV[1])
-            end
-            return failures
-            """, Long.class);
 
     private final StringRedisTemplate redis;
     private final Duration window;
@@ -93,9 +83,9 @@ public class LoginAttemptLimiter {
     public void recordFailure(String email, String clientIp) {
         String ttl = Long.toString(window.toMillis());
         try {
-            redis.execute(INCREMENT, List.of(emailAndIpKey(email, clientIp)), ttl);
-            redis.execute(INCREMENT, List.of(emailKey(email)), ttl);
-            redis.execute(INCREMENT, List.of(ipKey(clientIp)), ttl);
+            redis.execute(RedisScripts.INCREMENT, List.of(emailAndIpKey(email, clientIp)), ttl);
+            redis.execute(RedisScripts.INCREMENT, List.of(emailKey(email)), ttl);
+            redis.execute(RedisScripts.INCREMENT, List.of(ipKey(clientIp)), ttl);
         } catch (DataAccessException ex) {
             log.warn("Login rate limiter unavailable, failure not counted: {}", ex.getMessage());
         }
@@ -173,9 +163,8 @@ public class LoginAttemptLimiter {
 
     /** Keys carry a hash, not the address itself, so Redis holds no plain emails. */
     private static String hash(String email) {
-        String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(normalized.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(Emails.normalize(email).getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);

@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @Data
@@ -29,5 +29,5 @@ public class ProductResponse implements Serializable {
     private String subcategoryName;
     private String categoryName;
     private List<String> imageUrls;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 }

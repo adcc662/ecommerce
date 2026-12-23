@@ -16,7 +16,9 @@ import com.example.ecommerce.repository.OrderItemRepository;
 import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.PaymentRepository;
 import com.example.ecommerce.repository.ProductRepository;
+import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -26,14 +28,19 @@ import org.mockito.Spy;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -54,13 +61,19 @@ class OrderServiceFixesTest {
     @Mock
     private OrderItemRepository orderItemRepository;
     @Mock
+    private ShoppingCartRepository shoppingCartRepository;
+    @Mock
     private PaymentRepository paymentRepository;
 
     @Spy
     private PricingProperties pricing = new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO);
     @org.mockito.Spy
     private com.example.ecommerce.config.OrderProperties orderProperties =
-            new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), 3);
+            new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100);
+    @Mock
+    private RefundProcessor refundProcessor;
+    @Spy
+    private TransactionOperations transactions = TransactionOperations.withoutTransaction();
 
     @InjectMocks
     private OrderServiceImpl orderService;
@@ -77,7 +90,7 @@ class OrderServiceFixesTest {
 
     @Test
     void stockChangingOperationsEvictProductCache() throws NoSuchMethodException {
-        CacheEvict onCreate = OrderServiceImpl.class.getMethod("createOrder", OrderRequest.class, String.class)
+        CacheEvict onCreate = OrderServiceImpl.class.getMethod("createOrder", OrderRequest.class, String.class, String.class)
                 .getAnnotation(CacheEvict.class);
         CacheEvict onStatus = OrderServiceImpl.class.getMethod("updateOrderStatus", Long.class, String.class)
                 .getAnnotation(CacheEvict.class);
@@ -137,9 +150,10 @@ class OrderServiceFixesTest {
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(pending.getPaymentStatus()).isEqualTo(PaymentStatus.FAILED);
-        assertThat(completed.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(completed.getPaymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
         assertThat(failed.getPaymentStatus()).isEqualTo(PaymentStatus.FAILED);
         verify(paymentRepository).saveAll(List.of(pending, completed));
+        verify(refundProcessor).refundOrder(99L);
     }
 
     @Test
@@ -153,7 +167,8 @@ class OrderServiceFixesTest {
         orderService.updateOrderStatus(99L, "REFUNDED");
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.REFUNDED);
-        assertThat(completed.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(completed.getPaymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
+        verify(refundProcessor).refundOrder(99L);
     }
 
     @Test
@@ -173,7 +188,7 @@ class OrderServiceFixesTest {
 
     @Test
     void createOrderMergesDuplicateLinesAndLocksProductsInIdOrder() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Address address = Address.builder().id(1L).user(user).build();
         Product p3 = product(3L, 10);
         Product p5 = product(5L, 10);
@@ -186,7 +201,7 @@ class OrderServiceFixesTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(orderItemRepository.findByOrderId(any())).thenReturn(List.of());
 
-        orderService.createOrder(request, "user@example.com");
+        orderService.createOrder(request, "user@example.com", null);
 
         InOrder locks = inOrder(productRepository);
         locks.verify(productRepository).findByIdForUpdate(3L);
@@ -203,17 +218,17 @@ class OrderServiceFixesTest {
 
     @Test
     void userOrdersLoadItemsInOneBatch() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Order first = Order.builder().id(1L).orderStatus(OrderStatus.PENDING).build();
         Order second = Order.builder().id(2L).orderStatus(OrderStatus.PENDING).build();
         Product product = product(3L, 1);
         OrderItem item = OrderItem.builder().order(second).product(product).quantity(1).unitPrice(BigDecimal.TEN)
                 .subtotal(BigDecimal.TEN).discountAmount(BigDecimal.ZERO).build();
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
-        when(orderRepository.findByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of(first, second));
-        when(orderItemRepository.findWithProductByOrderIdIn(List.of(1L, 2L))).thenReturn(List.of(item));
+        when(orderRepository.findByUserId(eq(10L), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(first, second)));
+        when(orderItemRepository.findByOrderIdIn(List.of(1L, 2L))).thenReturn(List.of(item));
 
-        var responses = orderService.getUserOrders("user@example.com");
+        var responses = orderService.getUserOrders("user@example.com", 0, 10).getContent();
 
         assertThat(responses).hasSize(2);
         assertThat(responses.get(0).getItems()).isEmpty();

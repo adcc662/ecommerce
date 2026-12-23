@@ -12,6 +12,7 @@ public interface ProductService {
     ProductResponse createProduct(ProductRequest request);
     ProductResponse updateProduct(Long id, ProductRequest request);
     ProductResponse patchProduct(Long id, Map<String, Object> updates);
+    ProductResponse changeStock(Long id, int change);
     ProductResponse getProductById(Long id);
     ProductResponse getProductBySlug(String slug);
     List<ProductResponse> getAllProducts();

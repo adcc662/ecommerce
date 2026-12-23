@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Data
 @Builder
@@ -22,5 +22,5 @@ public class AddressResponse {
     private String postalCode;
     private String country;
     private Boolean isDefault;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 }

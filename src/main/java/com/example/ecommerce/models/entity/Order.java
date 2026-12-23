@@ -4,17 +4,17 @@ import com.example.ecommerce.models.enums.OrderStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.EmbeddedColumnNaming;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
 @Table(name = "orders", indexes = {
         @Index(name = "idx_orders_user_id", columnList = "user_id"),
-        @Index(name = "idx_orders_order_number", columnList = "order_number"),
         @Index(name = "idx_orders_status", columnList = "order_status")
 })
 @Getter
@@ -35,8 +35,12 @@ public class Order {
     @Column(name = "order_number", nullable = false, unique = true, length = 50)
     private String orderNumber;
 
+    /** Chosen by the client and unique per customer, so a repeated checkout finds this order; may be null. */
+    @Column(name = "idempotency_key", length = 100, updatable = false)
+    private String idempotencyKey;
+
     @Enumerated(EnumType.STRING)
-    @Column(name = "order_status", length = 20)
+    @Column(name = "order_status", nullable = false, length = 20)
     private OrderStatus orderStatus;
 
     @Column(nullable = false, precision = 10, scale = 2)
@@ -61,13 +65,23 @@ public class Order {
     @JoinColumn(name = "billing_address_id", nullable = false)
     private Address billingAddress;
 
+    /** Where the order ships: the shipping address as it was at checkout. */
+    @Embedded
+    @EmbeddedColumnNaming("shipping_%s")
+    private OrderAddress shipTo;
+
+    /** Who is billed: the billing address as it was at checkout. */
+    @Embedded
+    @EmbeddedColumnNaming("billing_%s")
+    private OrderAddress billTo;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     @UpdateTimestamp
     @Column(name = "updated_at")
-    private LocalDateTime updatedAt;
+    private Instant updatedAt;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
