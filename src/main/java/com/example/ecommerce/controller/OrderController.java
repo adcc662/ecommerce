@@ -23,9 +23,11 @@ public class OrderController {
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(
             @Valid @RequestBody OrderRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             Authentication authentication) {
         String userEmail = authentication.getName();
-        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.createOrder(request, userEmail));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(orderService.createOrder(request, userEmail, idempotencyKey));
     }
 
     @GetMapping("/{id}")

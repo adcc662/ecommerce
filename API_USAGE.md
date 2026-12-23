@@ -384,6 +384,8 @@ Content-Type: application/json
 
 Una orden puede tener como máximo 100 productos distintos; si no, devuelve `400`.
 
+Para reintentar sin duplicar la orden, enviar el encabezado `Idempotency-Key` con un valor aleatorio nuevo por orden, por ejemplo un UUID (de 1 a 100 caracteres). Si no llega respuesta, repetir la misma solicitud con la misma clave: devuelve la orden original y no descuenta más stock. La misma clave con otro contenido devuelve `409` con `"Idempotency-Key was already used for a different order"`.
+
 La respuesta incluye `shippingAddress`, `billingAddress` y, por cada artículo, `productId`, `productName` y `productSku`. La orden guarda su propia copia de esos datos, así que editar una dirección o renombrar un producto después no la modifica.
 
 #### Obtener Mis Órdenes

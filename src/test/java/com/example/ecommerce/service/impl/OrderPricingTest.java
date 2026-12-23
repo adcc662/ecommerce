@@ -53,7 +53,7 @@ class OrderPricingTest {
 
         service.createOrder(OrderRequest.builder().shippingAddressId(1L).billingAddressId(1L)
                 .items(List.of(OrderItemRequest.builder().productId(3L).quantity(quantity).build())).build(),
-                "u@example.com");
+                "u@example.com", null);
         return captured[0];
     }
 

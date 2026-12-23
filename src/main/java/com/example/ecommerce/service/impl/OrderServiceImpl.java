@@ -25,6 +25,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -33,6 +35,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class OrderServiceImpl implements OrderService {
+
+    private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 100;
 
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
@@ -46,12 +50,26 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
-    public OrderResponse createOrder(OrderRequest request, String userEmail) {
+    public OrderResponse createOrder(OrderRequest request, String userEmail, String idempotencyKey) {
+        if (idempotencyKey != null
+                && (idempotencyKey.isBlank() || idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH)) {
+            throw new IllegalArgumentException(
+                    "Idempotency-Key must have 1 to " + MAX_IDEMPOTENCY_KEY_LENGTH + " characters");
+        }
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        // Unpaid orders hold stock; capping them stops one account from emptying the catalog
+        // One checkout at a time per customer: a retry finds the order the first request created,
+        // and parallel requests cannot all pass the limit on unpaid orders
         userRepository.lockForCheckout(user.getId());
+        if (idempotencyKey != null) {
+            Optional<Order> original = orderRepository.findByUserIdAndIdempotencyKey(user.getId(), idempotencyKey);
+            if (original.isPresent()) {
+                return repeatCheckout(original.get(), request);
+            }
+        }
+
+        // Unpaid orders hold stock; capping them stops one account from emptying the catalog
         if (orderRepository.countByUserIdAndOrderStatus(user.getId(), OrderStatus.PENDING)
                 >= orderProperties.maxPendingPerUser()) {
             throw new ConflictException("You have too many unpaid orders. Pay or cancel one before placing another.");
@@ -63,24 +81,14 @@ public class OrderServiceImpl implements OrderService {
         Address billingAddress = addressRepository.findByIdAndUserId(request.getBillingAddressId(), user.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Billing address not found"));
 
-        for (var itemRequest : request.getItems()) {
-            if (itemRequest == null || itemRequest.getQuantity() == null || itemRequest.getQuantity() < 1) {
-                throw new IllegalArgumentException("Quantity must be at least 1");
-            }
-        }
-
-        // One line per product, locked in ascending id order so concurrent
-        // checkouts of the same products cannot deadlock.
-        Map<Long, Integer> quantities = new TreeMap<>();
-        for (var itemRequest : request.getItems()) {
-            quantities.merge(itemRequest.getProductId(), itemRequest.getQuantity(), Math::addExact);
-        }
+        SortedMap<Long, Integer> quantities = quantitiesByProduct(request);
 
         BigDecimal subtotal = BigDecimal.ZERO;
 
         Order order = Order.builder()
                 .user(user)
                 .orderNumber(generateOrderNumber())
+                .idempotencyKey(idempotencyKey)
                 .orderStatus(OrderStatus.PENDING)
                 .shippingAddress(shippingAddress)
                 .billingAddress(billingAddress)
@@ -94,6 +102,7 @@ public class OrderServiceImpl implements OrderService {
 
         order = orderRepository.save(order);
 
+        // Products are locked in ascending id order, so concurrent checkouts of the same products cannot deadlock
         for (Map.Entry<Long, Integer> line : quantities.entrySet()) {
             int quantity = line.getValue();
             Product product = productRepository.findByIdForUpdate(line.getKey())
@@ -137,6 +146,31 @@ public class OrderServiceImpl implements OrderService {
         orderRepository.save(order);
 
         return mapToResponse(order);
+    }
+
+    /** A retry gets the original order back. The same key with other contents is a mistake of the client. */
+    private OrderResponse repeatCheckout(Order original, OrderRequest request) {
+        List<OrderItem> items = orderItemRepository.findByOrderId(original.getId());
+        Map<Long, Integer> ordered = items.stream()
+                .collect(Collectors.toMap(item -> item.getProduct().getId(), OrderItem::getQuantity));
+        if (!original.getShippingAddress().getId().equals(request.getShippingAddressId())
+                || !original.getBillingAddress().getId().equals(request.getBillingAddressId())
+                || !ordered.equals(quantitiesByProduct(request))) {
+            throw new ConflictException("Idempotency-Key was already used for a different order");
+        }
+        return OrderMapper.toResponse(original, items);
+    }
+
+    /** One entry per product in ascending id order; repeated lines of a product are added up. */
+    private static SortedMap<Long, Integer> quantitiesByProduct(OrderRequest request) {
+        SortedMap<Long, Integer> quantities = new TreeMap<>();
+        for (var line : request.getItems()) {
+            if (line == null || line.getQuantity() == null || line.getQuantity() < 1) {
+                throw new IllegalArgumentException("Quantity must be at least 1");
+            }
+            quantities.merge(line.getProductId(), line.getQuantity(), Math::addExact);
+        }
+        return quantities;
     }
 
     @Override

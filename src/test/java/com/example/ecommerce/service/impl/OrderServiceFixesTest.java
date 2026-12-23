@@ -77,7 +77,7 @@ class OrderServiceFixesTest {
 
     @Test
     void stockChangingOperationsEvictProductCache() throws NoSuchMethodException {
-        CacheEvict onCreate = OrderServiceImpl.class.getMethod("createOrder", OrderRequest.class, String.class)
+        CacheEvict onCreate = OrderServiceImpl.class.getMethod("createOrder", OrderRequest.class, String.class, String.class)
                 .getAnnotation(CacheEvict.class);
         CacheEvict onStatus = OrderServiceImpl.class.getMethod("updateOrderStatus", Long.class, String.class)
                 .getAnnotation(CacheEvict.class);
@@ -186,7 +186,7 @@ class OrderServiceFixesTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(orderItemRepository.findByOrderId(any())).thenReturn(List.of());
 
-        orderService.createOrder(request, "user@example.com");
+        orderService.createOrder(request, "user@example.com", null);
 
         InOrder locks = inOrder(productRepository);
         locks.verify(productRepository).findByIdForUpdate(3L);

@@ -93,7 +93,7 @@ class OrderServiceImplTest {
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(addressRepository.findByIdAndUserId(1L, 10L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(request, "user@example.com"))
+        assertThatThrownBy(() -> orderService.createOrder(request, "user@example.com", null))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Shipping address not found");
 
@@ -123,7 +123,7 @@ class OrderServiceImplTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(orderItemRepository.findByOrderId(any())).thenReturn(List.of());
 
-        orderService.createOrder(request, "user@example.com");
+        orderService.createOrder(request, "user@example.com", null);
 
         assertThat(product.getStockQuantity()).isEqualTo(3);
         verify(productRepository).save(product);
@@ -209,7 +209,7 @@ class OrderServiceImplTest {
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(addressRepository.findByIdAndUserId(1L, 10L)).thenReturn(Optional.of(address));
 
-        assertThatThrownBy(() -> orderService.createOrder(request, "user@example.com"))
+        assertThatThrownBy(() -> orderService.createOrder(request, "user@example.com", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Quantity must be at least 1");
 

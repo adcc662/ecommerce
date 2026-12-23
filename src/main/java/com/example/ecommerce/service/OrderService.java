@@ -7,7 +7,12 @@ import java.time.Instant;
 import java.util.List;
 
 public interface OrderService {
-    OrderResponse createOrder(OrderRequest request, String userEmail);
+    /**
+     * Places an order and takes its stock.
+     *
+     * @param idempotencyKey optional; repeating a request with the same key returns the order it created
+     */
+    OrderResponse createOrder(OrderRequest request, String userEmail, String idempotencyKey);
     OrderResponse getOrderById(Long id, String userEmail);
     List<OrderResponse> getUserOrders(String userEmail);
     OrderResponse updateOrderStatus(Long id, String status);

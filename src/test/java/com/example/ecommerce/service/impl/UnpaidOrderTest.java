@@ -180,7 +180,7 @@ class UnpaidOrderTest {
         OrderRequest request = OrderRequest.builder().shippingAddressId(1L).billingAddressId(1L)
                 .items(List.of(OrderItemRequest.builder().productId(5L).quantity(1).build())).build();
 
-        assertThatThrownBy(() -> orderService.createOrder(request, "a@example.com"))
+        assertThatThrownBy(() -> orderService.createOrder(request, "a@example.com", null))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("You have too many unpaid orders. Pay or cancel one before placing another.");
 
