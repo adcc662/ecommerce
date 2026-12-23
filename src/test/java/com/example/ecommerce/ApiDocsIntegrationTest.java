@@ -1,6 +1,8 @@
 package com.example.ecommerce;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.MediaType;
 
 import static org.hamcrest.Matchers.contains;
@@ -33,6 +35,20 @@ class ApiDocsIntegrationTest extends IntegrationTest {
                         contains("status", "page", "size")))
                 .andExpect(jsonPath("$.components.schemas.AdminOrderResponse.properties", hasKey("orderNumber")))
                 .andExpect(jsonPath("$.components.schemas.AdminOrderResponse.properties", hasKey("customer")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/api/orders, post, 201", "/api/orders/{orderId}/payments, post, 201", "/api/auth/register, post, 201",
+            "/api/products, post, 201", "/api/addresses, post, 201", "/api/categories, post, 201",
+            "/api/auth/forgot-password, post, 202", "/api/auth/resend-verification, post, 202",
+            "/api/auth/verify-email, post, 204", "/api/auth/logout-all, post, 204", "/api/users/me/password, put, 204",
+            "/api/favorites/{productId}, put, 204", "/api/products/{id}, delete, 204", "/api/cart/clear, delete, 204",
+            "/api/orders/{id}, get, 200"
+    })
+    void successCodesAreTheOnesTheApiReturns(String path, String method, String code) throws Exception {
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['%s'].%s.responses.keys()".formatted(path, method), contains(code)));
     }
 
     @Test

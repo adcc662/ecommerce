@@ -6,6 +6,7 @@ import com.example.ecommerce.models.dto.response.ReviewResponse;
 import com.example.ecommerce.service.ReviewService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -35,6 +36,7 @@ public class ReviewController {
     }
 
     @DeleteMapping("/mine")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> deleteMyReview(@PathVariable Long id, Authentication authentication) {
         reviewService.deleteReview(authentication.getName(), id);
         return ResponseEntity.noContent().build();

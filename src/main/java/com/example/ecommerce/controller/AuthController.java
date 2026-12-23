@@ -24,6 +24,7 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request,
                                                  HttpServletRequest httpRequest) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -32,6 +33,7 @@ public class AuthController {
 
     /** Revokes every token issued to the caller, including the one used for this call. */
     @PostMapping("/logout-all")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> logoutAll(Authentication authentication) {
         authService.logoutEverywhere(authentication.getName());
         return ResponseEntity.noContent().build();
@@ -47,12 +49,14 @@ public class AuthController {
      * have accounts (an accepted risk), so this mainly avoids leaking whether a reset email was sent.
      */
     @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         authService.requestPasswordReset(request.getEmail());
         return ResponseEntity.accepted().build();
     }
 
     @PostMapping("/verify-email")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
         authService.verifyEmail(request.getToken());
         return ResponseEntity.noContent().build();
@@ -60,12 +64,14 @@ public class AuthController {
 
     /** Always 202, like forgot-password, so it does not tell which accounts are waiting to be verified. */
     @PostMapping("/resend-verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<Void> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
         authService.resendVerification(request.getEmail());
         return ResponseEntity.accepted().build();
     }
 
     @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         authService.resetPassword(request.getToken(), request.getNewPassword());
         return ResponseEntity.noContent().build();
