@@ -417,7 +417,7 @@ Authorization: Bearer {token}
 
 Cancela una orden propia mientras sigue `PENDING` (sin pagar) y devuelve su stock. Devuelve `409` si la orden ya está pagada.
 
-Las órdenes sin pagar se cancelan automáticamente tras `ORDER_PENDING_TTL` (por defecto `30m`) y su stock vuelve a la venta. Mientras esperan un pago fuera de línea (`bank_transfer`, `cash_on_delivery`), el límite es `ORDER_OFFLINE_PENDING_TTL` (por defecto `7d`). Cada cliente puede tener como máximo `ORDER_MAX_PENDING_PER_USER` (por defecto `3`) órdenes sin pagar, que en conjunto pueden retener hasta `ORDER_MAX_PENDING_UNITS_PER_USER` (por defecto `100`) unidades; si no, el checkout devuelve `409`.
+Las órdenes sin pagar se cancelan automáticamente tras `ORDER_PENDING_TTL` (por defecto `30m`) y su stock vuelve a la venta. Mientras esperan un pago fuera de línea (`bank_transfer`, `cash_on_delivery`), el límite es `ORDER_OFFLINE_PENDING_TTL` (por defecto `7d`); si ese pago falla, vuelve a aplicarse el primero. Cada cliente puede tener como máximo `ORDER_MAX_PENDING_PER_USER` (por defecto `3`) órdenes sin pagar, que en conjunto pueden retener hasta `ORDER_MAX_PENDING_UNITS_PER_USER` (por defecto `100`) unidades; si no, el checkout devuelve `409`.
 
 #### Actualizar Estado de Orden (PATCH)
 ```bash

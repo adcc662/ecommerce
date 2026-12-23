@@ -491,7 +491,7 @@ Cancels the caller's own order while it is still `PENDING` (unpaid), returns its
 
 **Unpaid orders and stock:** checkout takes the stock right away, so unpaid orders are limited:
 - An order still `PENDING` after `ORDER_PENDING_TTL` (default `30m`) is cancelled automatically and its stock returns to sale. A background job checks every minute.
-- While it waits for an offline payment (`bank_transfer`, `cash_on_delivery`), the limit is `ORDER_OFFLINE_PENDING_TTL` (default `7d`) instead. The app does not start if this one is shorter.
+- While it waits for an offline payment (`bank_transfer`, `cash_on_delivery`), the limit is `ORDER_OFFLINE_PENDING_TTL` (default `7d`) instead. The app does not start if this one is shorter. If the payment fails, the first limit applies again, so an older order is cancelled at the next check.
 - A customer may have at most `ORDER_MAX_PENDING_PER_USER` (default `3`) unpaid orders. Another checkout returns `409` with `"You have too many unpaid orders. Pay or cancel one before placing another."`
 - Those orders may hold at most `ORDER_MAX_PENDING_UNITS_PER_USER` (default `100`) units in total, the new order included. More returns `409` with `"Unpaid orders can hold at most 100 units in total. Order fewer units, or pay or cancel another order first."` Raise it if customers buy in bulk.
 
@@ -645,6 +645,7 @@ Upgrading a database that already holds data:
 - `V5` reads the stored timestamps in the time zone of the JVM that runs it. Run it with the time zone the application has been using.
 - Set `EMAIL_VERIFICATION_URL` first (not needed with compose). Without it the application refuses to start, but only after the migrations have run.
 - Stop the previous version first: it cannot place orders once `V8` has added the required order columns.
+- `V6` stops if an order or payment has no status. The application always sets one, so only a manual change can have left it empty; set it and start the application again.
 - `V7` stops if two accounts have the same email in different letter case. The error names their ids; change or remove the extra accounts and start the application again.
 - `V12` adds email verification and marks every existing account verified.
 
