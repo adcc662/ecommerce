@@ -1,5 +1,6 @@
 package com.example.ecommerce.service.impl;
 
+import com.example.ecommerce.exception.ConflictException;
 import com.example.ecommerce.exception.ResourceNotFoundException;
 import com.example.ecommerce.models.dto.request.ProductRequest;
 import com.example.ecommerce.models.dto.response.ProductResponse;
@@ -34,7 +35,9 @@ public class ProductServiceImpl implements ProductService {
     private static final int MAX_KEYWORD_LENGTH = 100;
     private static final Set<String> PATCHABLE_FIELDS = Set.of(
             "name", "description", "slug", "sku", "price", "discountPrice",
-            "stockQuantity", "weight", "dimensions", "isActive", "subcategoryId");
+            "weight", "dimensions", "isActive", "subcategoryId");
+    private static final String STOCK_NOT_EDITABLE =
+            "stockQuantity cannot be changed here; use PATCH /api/products/{id}/stock";
 
     private final ProductRepository productRepository;
     private final SubcategoryRepository subcategoryRepository;
@@ -69,9 +72,11 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
     public ProductResponse updateProduct(Long id, ProductRequest request) {
+        if (request.getStockQuantity() != null) {
+            throw new IllegalArgumentException(STOCK_NOT_EDITABLE);
+        }
         validateDiscount(request.getPrice(), request.getDiscountPrice());
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+        Product product = lockProduct(id);
 
         Subcategory subcategory = subcategoryRepository.findById(request.getSubcategoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Subcategory not found"));
@@ -83,7 +88,6 @@ public class ProductServiceImpl implements ProductService {
         product.setSku(request.getSku());
         product.setPrice(request.getPrice());
         product.setDiscountPrice(request.getDiscountPrice());
-        product.setStockQuantity(request.getStockQuantity() != null ? request.getStockQuantity() : 0);
         product.setWeight(request.getWeight());
         product.setDimensions(request.getDimensions());
         product.setIsActive(request.getIsActive() != null ? request.getIsActive() : product.getIsActive());
@@ -100,8 +104,10 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
     public ProductResponse patchProduct(Long id, Map<String, Object> updates) {
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+        if (updates.containsKey("stockQuantity")) {
+            throw new IllegalArgumentException(STOCK_NOT_EDITABLE);
+        }
+        Product product = lockProduct(id);
 
         for (String key : updates.keySet()) {
             if (!PATCHABLE_FIELDS.contains(key)) {
@@ -114,16 +120,11 @@ public class ProductServiceImpl implements ProductService {
         BigDecimal price = updates.containsKey("price") ? requiredDecimal(updates, "price") : product.getPrice();
         BigDecimal discountPrice = updates.containsKey("discountPrice")
                 ? optionalDecimal(updates, "discountPrice") : product.getDiscountPrice();
-        Integer stockQuantity = updates.containsKey("stockQuantity")
-                ? requiredInteger(updates, "stockQuantity") : product.getStockQuantity();
         BigDecimal weight = updates.containsKey("weight") ? optionalDecimal(updates, "weight") : product.getWeight();
         Boolean isActive = updates.containsKey("isActive") ? requiredBoolean(updates, "isActive") : product.getIsActive();
 
         if (price.signum() <= 0) {
             throw new IllegalArgumentException("Price must be greater than 0");
-        }
-        if (stockQuantity < 0) {
-            throw new IllegalArgumentException("Stock quantity must be greater than or equal to 0");
         }
         if (weight != null && weight.signum() < 0) {
             throw new IllegalArgumentException("Weight must be greater than or equal to 0");
@@ -144,7 +145,6 @@ public class ProductServiceImpl implements ProductService {
         product.setSlug(slug);
         product.setPrice(price);
         product.setDiscountPrice(discountPrice);
-        product.setStockQuantity(stockQuantity);
         product.setWeight(weight);
         product.setIsActive(isActive);
         product.setSubcategory(subcategory);
@@ -160,6 +160,26 @@ public class ProductServiceImpl implements ProductService {
 
         product = productRepository.save(product);
         return ProductMapper.toResponse(product);
+    }
+
+    /** A relative change under the row lock, so units sold in the meantime are never put back. */
+    @Override
+    @Transactional
+    @CacheEvict(value = "products", allEntries = true)
+    public ProductResponse changeStock(Long id, int change) {
+        if (change == 0) {
+            throw new IllegalArgumentException("change must not be 0");
+        }
+        Product product = lockProduct(id);
+        long stock = (long) product.getStockQuantity() + change;
+        if (stock < 0) {
+            throw new ConflictException("Stock cannot go below 0: current stock is " + product.getStockQuantity());
+        }
+        if (stock > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Stock cannot be greater than " + Integer.MAX_VALUE);
+        }
+        product.setStockQuantity((int) stock);
+        return ProductMapper.toResponse(productRepository.save(product));
     }
 
     @Override
@@ -227,10 +247,15 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
     public void deleteProduct(Long id) {
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+        Product product = lockProduct(id);
         product.setIsActive(false);
         productRepository.save(product);
+    }
+
+    /** Writes go through the same row lock as checkout, so neither overwrites the other. */
+    private Product lockProduct(Long id) {
+        return productRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
     }
 
     private static Pageable firstPage() {
@@ -293,14 +318,6 @@ public class ProductServiceImpl implements ProductService {
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException(field + " must be a number");
         }
-    }
-
-    private static Integer requiredInteger(Map<String, Object> updates, String field) {
-        Object value = updates.get(field);
-        if (!(value instanceof Integer integer)) {
-            throw new IllegalArgumentException(field + " must be an integer");
-        }
-        return integer;
     }
 
     private static Boolean requiredBoolean(Map<String, Object> updates, String field) {

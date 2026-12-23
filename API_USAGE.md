@@ -218,10 +218,11 @@ Content-Type: application/json
   "description": "Descripción actualizada",
   "slug": "laptop-dell-xps-13",
   "sku": "DELL-XPS13-001",
-  "price": 1399.99,
-  "stockQuantity": 45
+  "price": 1399.99
 }
 ```
+
+PUT y PATCH no modifican el stock: un cuerpo con `stockQuantity` devuelve `400`. El stock inicial se define con `POST`.
 
 #### Actualizar Producto Parcial (PATCH)
 ```bash
@@ -230,19 +231,29 @@ Authorization: Bearer {token}
 Content-Type: application/json
 
 {
-  "price": 1099.99,
-  "stockQuantity": 40
+  "price": 1099.99
 }
 ```
 
 Campos que puedes actualizar con PATCH:
 - `name`, `description`, `slug`, `sku`
 - `price`, `discountPrice`
-- `stockQuantity`, `weight`, `dimensions`
+- `weight`, `dimensions`
 - `isActive`, `subcategoryId`
 
-Los valores se validan por tipo: `stockQuantity` debe ser entero, `isActive` booleano y los precios numéricos.
+Los valores se validan por tipo: `isActive` debe ser booleano y los precios numéricos.
 `discountPrice` debe ser menor que `price`. Un campo desconocido devuelve `400`.
+
+#### Modificar Stock (ADMIN)
+```bash
+PATCH /api/products/1/stock
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{ "change": -3 }
+```
+
+Suma o resta unidades y devuelve el producto, sin deshacer las ventas realizadas entretanto. Un `change` ausente o igual a cero devuelve `400`; un resultado menor que cero devuelve `409` con `"Stock cannot go below 0: current stock is N"`.
 
 #### Eliminar Producto
 ```bash

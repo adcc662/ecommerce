@@ -88,7 +88,7 @@ src/main/java/com/example/ecommerce/
 |---|---|
 | Anyone | `POST /api/auth/**`, `GET /api/products/{id}`, `GET /api/products/slug/{slug}`, `GET /api/products/active`, `GET /api/products/search`, `GET /api/categories/**` |
 | Logged-in users | cart, orders, addresses, payments for their own orders, `GET /api/payment-methods`, `POST /api/auth/logout-all`, `GET`/`PUT /api/users/me`, `PUT /api/users/me/password` |
-| `ADMIN` | `GET /api/products` (all, including inactive), product create/update/delete, category creation, order and payment status updates |
+| `ADMIN` | `GET /api/products` (all, including inactive), product create/update/delete, stock changes, category creation, order and payment status updates |
 
 Failed logins are limited every 15 minutes to 5 per email and IP, 20 per email, and 50 per IP (which stops password spraying across many accounts); further attempts return `429` with a `Retry-After` header. IPs that logged in to an account successfully in the last 30 days are exempt from the per-email and per-IP limits for that account, so neither failures from elsewhere nor a shared IP (office, NAT) blocked for spraying can lock the owner out. A password reset clears the account's counters and its known IPs. Behind a reverse proxy, set `server.tomcat.remoteip.internal-proxies` to the proxy's address; otherwise every client appears to come from the proxy's IP and the per-IP limit applies to all of them. Counters are kept in Redis (emails stored as SHA-256 hashes), so all instances share them and they survive restarts. If Redis is unreachable, limiting fails open: logins keep working and a warning is logged.
 
@@ -284,10 +284,11 @@ Content-Type: application/json
   "description": "Updated description",
   "slug": "updated-slug",
   "sku": "SKU-001",
-  "price": 1399.99,
-  "stockQuantity": 45
+  "price": 1399.99
 }
 ```
+
+PUT and PATCH never change stock: a body with `stockQuantity` returns `400`. `POST` sets the initial stock.
 
 #### Partial Update (PATCH)
 ```http
@@ -296,15 +297,25 @@ Authorization: Bearer {token}
 Content-Type: application/json
 
 {
-  "price": 1099.99,
-  "stockQuantity": 40
+  "price": 1099.99
 }
 ```
 
-Updatable fields: `name`, `description`, `slug`, `sku`, `price`, `discountPrice`, `stockQuantity`, `weight`, `dimensions`, `isActive`, `subcategoryId`
+Updatable fields: `name`, `description`, `slug`, `sku`, `price`, `discountPrice`, `weight`, `dimensions`, `isActive`, `subcategoryId`
 
-Values are type-checked: `stockQuantity` must be an integer, `isActive` a boolean, prices numbers.
+Values are type-checked: `isActive` must be a boolean, prices numbers.
 `discountPrice` must be lower than `price`. Unknown fields return `400`.
+
+#### Change Stock
+```http
+PATCH /api/products/{id}/stock
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{ "change": -3 }
+```
+
+`ADMIN` only. Adds or subtracts units and returns the product, so units sold in the meantime are never put back. A missing or zero `change` returns `400`; a result below zero returns `409` with `"Stock cannot go below 0: current stock is N"`.
 
 #### Delete Product
 ```http
@@ -476,8 +487,8 @@ Redis caching is automatically applied to product queries:
 Pages and searches are not cached, so every sort order and keyword is always correct.
 
 ### Cache Invalidation
-The whole `products` cache is cleared on product create, update, patch and delete, and when an
-order is placed or its status changes (stock changes). The request waits for that, so its answer never
+The whole `products` cache is cleared on product create, update, patch, stock change and delete, and when
+an order is placed or its status changes (stock changes). The request waits for that, so its answer never
 arrives before the new stock is visible. If Redis is unavailable, reads fall back to the database.
 
 **Cache TTL:** 10 minutes

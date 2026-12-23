@@ -59,7 +59,7 @@ class ProductServiceFixesTest {
     @Test
     void deleteProductDeactivatesInsteadOfRemoving() {
         Product product = product();
-        when(productRepository.findById(3L)).thenReturn(Optional.of(product));
+        when(productRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(product));
 
         productService.deleteProduct(3L);
 
@@ -71,7 +71,7 @@ class ProductServiceFixesTest {
 
     @Test
     void deleteUnknownProductStillReturnsNotFound() {
-        when(productRepository.findById(3L)).thenReturn(Optional.empty());
+        when(productRepository.findByIdForUpdate(3L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> productService.deleteProduct(3L))
                 .isInstanceOf(ResourceNotFoundException.class)
@@ -82,8 +82,6 @@ class ProductServiceFixesTest {
 
     static Stream<Map<String, Object>> invalidPatches() {
         return Stream.of(
-                Map.of("stockQuantity", "5"),
-                Map.of("stockQuantity", -1),
                 Map.of("price", -3),
                 Map.of("price", "abc"),
                 Map.of("discountPrice", 150),
@@ -95,7 +93,7 @@ class ProductServiceFixesTest {
     @ParameterizedTest
     @MethodSource("invalidPatches")
     void patchRejectsInvalidInputWithoutSaving(Map<String, Object> updates) {
-        when(productRepository.findById(3L)).thenReturn(Optional.of(product()));
+        when(productRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(product()));
 
         assertThatThrownBy(() -> productService.patchProduct(3L, updates))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -103,21 +101,28 @@ class ProductServiceFixesTest {
     }
 
     @Test
+    void patchRejectsStockQuantityBeforeReadingTheProduct() {
+        assertThatThrownBy(() -> productService.patchProduct(3L, Map.of("stockQuantity", 7)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("stockQuantity cannot be changed here; use PATCH /api/products/{id}/stock");
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
     void patchStillAppliesValidChanges() {
         Product product = product();
-        when(productRepository.findById(3L)).thenReturn(Optional.of(product));
+        when(productRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(product));
         when(productRepository.save(product)).thenReturn(product);
         Map<String, Object> updates = new HashMap<>();
         updates.put("price", "120.50");
         updates.put("discountPrice", 99);
-        updates.put("stockQuantity", 7);
         updates.put("isActive", false);
 
         productService.patchProduct(3L, updates);
 
         assertThat(product.getPrice()).isEqualByComparingTo("120.50");
         assertThat(product.getDiscountPrice()).isEqualByComparingTo("99");
-        assertThat(product.getStockQuantity()).isEqualTo(7);
+        assertThat(product.getStockQuantity()).isEqualTo(5);
         assertThat(product.getIsActive()).isFalse();
     }
 
@@ -125,7 +130,7 @@ class ProductServiceFixesTest {
     void patchCanClearDiscountPrice() {
         Product product = product();
         product.setDiscountPrice(new BigDecimal("80"));
-        when(productRepository.findById(3L)).thenReturn(Optional.of(product));
+        when(productRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(product));
         when(productRepository.save(product)).thenReturn(product);
         Map<String, Object> updates = new HashMap<>();
         updates.put("discountPrice", null);

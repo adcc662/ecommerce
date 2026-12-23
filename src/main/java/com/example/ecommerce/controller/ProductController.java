@@ -1,6 +1,7 @@
 package com.example.ecommerce.controller;
 
 import com.example.ecommerce.models.dto.request.ProductRequest;
+import com.example.ecommerce.models.dto.request.StockChangeRequest;
 import com.example.ecommerce.models.dto.response.ProductResponse;
 import com.example.ecommerce.service.ProductService;
 import com.example.ecommerce.util.Paging;
@@ -56,6 +57,14 @@ public class ProductController {
             @PathVariable Long id,
             @RequestBody Map<String, Object> updates) {
         return ResponseEntity.ok(productService.patchProduct(id, updates));
+    }
+
+    @PatchMapping("/{id}/stock")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ProductResponse> changeStock(
+            @PathVariable Long id,
+            @Valid @RequestBody StockChangeRequest request) {
+        return ResponseEntity.ok(productService.changeStock(id, request.getChange()));
     }
 
     @GetMapping("/{id}")
