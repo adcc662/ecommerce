@@ -1,19 +1,13 @@
 package com.example.ecommerce;
 
-import com.example.ecommerce.models.dto.response.AuthResponse;
 import com.example.ecommerce.models.dto.response.OrderResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
-import tools.jackson.databind.ObjectMapper;
 
 import java.sql.Connection;
 import java.time.Duration;
-import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -27,65 +21,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // No test transaction: every assertion reads committed state after the request returns.
 class CheckoutIntegrationTest extends IntegrationTest {
-    @Autowired MockMvc mvc;
-    @Autowired JdbcTemplate db;
-    @Autowired ObjectMapper json;
     @Autowired StringRedisTemplate redis;
 
-    private record Customer(long id, long address, String bearer) {}
-
-    private long subcategory;
     private Customer alice;
 
     @BeforeEach
     void setUp() throws Exception {
         assertThat(db.queryForObject("select current_database()", String.class)).isEqualTo("checkout_test");
-        String slug = UUID.randomUUID().toString();
-        long category = scalar("insert into categories(name, slug) values (?, ?) returning id", slug, slug);
-        subcategory = scalar("insert into subcategories(category_id, name, slug) values (?, ?, ?) returning id",
-                category, slug, slug);
         alice = register();
-    }
-
-    private long scalar(String sql, Object... args) {
-        return db.queryForObject(sql, Long.class, args);
-    }
-
-    private Customer register() throws Exception {
-        String email = UUID.randomUUID() + "@example.com";
-        String body = mvc.perform(post("/api/auth/register").contentType(APPLICATION_JSON).content("""
-                {"email":"%s","password":"Checkout123!","firstName":"Test","lastName":"Buyer"}
-                """.formatted(email))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        long user = scalar("select id from users where email = ?", email);
-        long address = scalar("""
-                insert into addresses(user_id, address_type, street_address, city, state_province, postal_code, country)
-                values (?, 'BOTH', '1 Main', 'Boston', 'MA', '02108', 'US') returning id
-                """, user);
-        return new Customer(user, address, "Bearer " + json.readValue(body, AuthResponse.class).getToken());
-    }
-
-    private long product(int stock) {
-        return scalar("""
-                insert into products(subcategory_id, name, slug, price, stock_quantity)
-                values (?, 'Notebook', ?, 10.00, ?) returning id
-                """, subcategory, UUID.randomUUID().toString(), stock);
-    }
-
-    private String line(long product, int quantity) {
-        return """
-                {"productId":%d,"quantity":%d}
-                """.formatted(product, quantity);
-    }
-
-    private ResultActions checkout(Customer customer, String... lines) throws Exception {
-        return mvc.perform(post("/api/orders").header("Authorization", customer.bearer())
-                .contentType(APPLICATION_JSON).content("""
-                {"shippingAddressId":%d,"billingAddressId":%d,"items":[%s]}
-                """.formatted(customer.address(), customer.address(), String.join(",", lines))));
-    }
-
-    private long stock(long product) {
-        return scalar("select stock_quantity from products where id = ?", product);
     }
 
     @Test
