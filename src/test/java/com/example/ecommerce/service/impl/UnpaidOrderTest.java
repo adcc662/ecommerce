@@ -20,6 +20,7 @@ import com.example.ecommerce.repository.PaymentRepository;
 import com.example.ecommerce.repository.ProductRepository;
 import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -28,6 +29,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -65,6 +67,10 @@ class UnpaidOrderTest {
     private PricingProperties pricing = new PricingProperties(BigDecimal.ZERO, BigDecimal.ZERO);
     @Spy
     private OrderProperties orderProperties = new OrderProperties(Duration.ofMinutes(30), Duration.ofDays(7), 3, 100);
+    @Mock
+    private RefundProcessor refundProcessor;
+    @Spy
+    private TransactionOperations transactions = TransactionOperations.withoutTransaction();
 
     @InjectMocks
     private OrderServiceImpl orderService;

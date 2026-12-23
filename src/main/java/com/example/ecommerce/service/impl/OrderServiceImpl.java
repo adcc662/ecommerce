@@ -11,12 +11,15 @@ import com.example.ecommerce.models.enums.OrderStatus;
 import com.example.ecommerce.models.enums.PaymentStatus;
 import com.example.ecommerce.repository.*;
 import com.example.ecommerce.service.OrderService;
+import com.example.ecommerce.service.RefundProcessor;
 import com.example.ecommerce.util.Paging;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -49,6 +52,8 @@ public class OrderServiceImpl implements OrderService {
     private final ShoppingCartRepository shoppingCartRepository;
     private final PricingProperties pricing;
     private final OrderProperties orderProperties;
+    private final RefundProcessor refundProcessor;
+    private final TransactionOperations transactions;
 
     @Override
     @Transactional
@@ -205,9 +210,16 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NEVER)
     @CacheEvict(value = "products", allEntries = true)
     public OrderResponse updateOrderStatus(Long id, String status) {
+        OrderResponse response = transactions.execute(tx -> changeStatus(id, status));
+        // Only now, with the change committed and no lock held, is the payment provider asked for refunds
+        refundProcessor.refundOrder(id);
+        return response;
+    }
+
+    private OrderResponse changeStatus(Long id, String status) {
         // Locked so a concurrent payment update cannot complete a payment of an order being cancelled
         Order order = orderRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
@@ -296,14 +308,17 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    /** A closed order keeps no open money: pending payments fail, completed ones are refunded. */
+    /**
+     * A closed order keeps no open money: pending payments fail, completed ones wait for their refund, which
+     * RefundProcessor sends once this is committed.
+     */
     private void settlePayments(Order order) {
         List<Payment> changed = new ArrayList<>();
         for (Payment payment : paymentRepository.findByOrderId(order.getId())) {
             PaymentStatus settled = switch (payment.getPaymentStatus()) {
                 case PENDING -> PaymentStatus.FAILED;
-                case COMPLETED -> PaymentStatus.REFUNDED;
-                case FAILED, REFUNDED -> null;
+                case COMPLETED -> PaymentStatus.REFUND_PENDING;
+                case FAILED, REFUND_PENDING, REFUNDED -> null;
             };
             if (settled != null) {
                 payment.setPaymentStatus(settled);

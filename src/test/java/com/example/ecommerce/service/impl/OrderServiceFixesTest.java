@@ -18,6 +18,7 @@ import com.example.ecommerce.repository.PaymentRepository;
 import com.example.ecommerce.repository.ProductRepository;
 import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -29,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -67,6 +69,10 @@ class OrderServiceFixesTest {
     @org.mockito.Spy
     private com.example.ecommerce.config.OrderProperties orderProperties =
             new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100);
+    @Mock
+    private RefundProcessor refundProcessor;
+    @Spy
+    private TransactionOperations transactions = TransactionOperations.withoutTransaction();
 
     @InjectMocks
     private OrderServiceImpl orderService;
@@ -143,9 +149,10 @@ class OrderServiceFixesTest {
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(pending.getPaymentStatus()).isEqualTo(PaymentStatus.FAILED);
-        assertThat(completed.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(completed.getPaymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
         assertThat(failed.getPaymentStatus()).isEqualTo(PaymentStatus.FAILED);
         verify(paymentRepository).saveAll(List.of(pending, completed));
+        verify(refundProcessor).refundOrder(99L);
     }
 
     @Test
@@ -159,7 +166,8 @@ class OrderServiceFixesTest {
         orderService.updateOrderStatus(99L, "REFUNDED");
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.REFUNDED);
-        assertThat(completed.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(completed.getPaymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
+        verify(refundProcessor).refundOrder(99L);
     }
 
     @Test

@@ -15,12 +15,14 @@ import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.ProductRepository;
 import com.example.ecommerce.repository.ShoppingCartRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Spy;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -59,6 +61,10 @@ class OrderServiceImplTest {
     @org.mockito.Spy
     private com.example.ecommerce.config.OrderProperties orderProperties =
             new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100);
+    @Mock
+    private RefundProcessor refundProcessor;
+    @Spy
+    private TransactionOperations transactions = TransactionOperations.withoutTransaction();
 
     @InjectMocks
     private OrderServiceImpl orderService;

@@ -507,8 +507,10 @@ Authorization: Bearer {token}
 - A `COMPLETED` payment moves a `PENDING` order to `PROCESSING`. A payment of a `CANCELLED` or `REFUNDED` order cannot be completed (`409`).
 - Refunding a payment is allowed only for a `DELIVERED` order, which then moves to `REFUNDED`; for earlier orders, cancel the order instead (`409` otherwise).
 - Cancelling an order fails its `PENDING` payments and refunds its `COMPLETED` ones; refunding an order refunds its `COMPLETED` payment.
+- A refund that the provider has not confirmed leaves the payment in `REFUND_PENDING`, while the order is already cancelled or refunded. Find these payments with `GET /api/admin/payments?status=REFUND_PENDING` and repeat the refund with `PATCH /api/payments/{id}/status?status=REFUNDED`. `REFUND_PENDING` cannot be set by hand.
+- If the provider fails to start a payment, it becomes `FAILED`, the request returns `502` with `"The payment provider is unavailable. Try again later."`, and the customer can pay again. If the order is cancelled while the provider is taking the money, the money is refunded.
 - Order and payment status changes lock the order row, so they cannot race each other.
-- Payments are recorded by `ManualPaymentGateway` (transaction ids `MANUAL-...`). To use a provider, implement `PaymentGateway` and register it as a `@Primary` bean.
+- Payments are recorded by `ManualPaymentGateway` (transaction ids `MANUAL-...`), which contacts nobody: an admin confirms payments and returns the money of refunds by hand. To use a provider, implement `PaymentGateway` (`initiate` and `refund`) and register it as a `@Primary` bean. `initiate` may throw only if no money was taken, and repeating a `refund` must not return the money twice.
 
 ### Order Administration
 
@@ -605,6 +607,7 @@ trusted only from private-network addresses (`server.forward-headers-strategy=na
 - Products are soft-deleted, and orders keep their own copy of addresses, product names and SKUs, to preserve order history.
 - Tokens carry the user's token version; "log out everywhere" increments it, so older tokens stop working.
 - Payment creation locks the order row, and a partial unique index guarantees one active payment per order.
+- The payment provider is never called inside a database transaction. The payment or refund is committed first, then the provider is called, then its answer is stored.
 
 ## Development
 
@@ -713,6 +716,7 @@ docker-compose down -v
 | 404 | Resource not found (or not owned by the user) |
 | 409 | Duplicate email, slug or SKU; deleting data still in use; paying an order that is not pending or already has an active payment |
 | 429 | Too many failed logins or registrations |
+| 502 | The payment provider failed to start a payment |
 
 ## License
 

@@ -442,7 +442,9 @@ Authorization: Bearer {token}
 - `GET /api/payment-methods` devuelve `offline: true` para los métodos que se pagan fuera de la aplicación. Un administrador confirma esos pagos, o pasa a `PROCESSING` una orden contra entrega para enviarla antes de cobrarla.
 - Solo se pagan órdenes `PENDING`, por su total. Una orden tiene como máximo un pago activo; otro intento devuelve `409`.
 - Un pago `COMPLETED` pasa la orden de `PENDING` a `PROCESSING`.
-- Los pagos se registran de forma manual (`MANUAL-...`); para usar un proveedor, implementar `PaymentGateway` como bean `@Primary`.
+- Un reembolso que el proveedor aún no confirmó deja el pago en `REFUND_PENDING`. Estos pagos se encuentran con `GET /api/admin/payments?status=REFUND_PENDING`, y el reembolso se repite con `PATCH /api/payments/{id}/status?status=REFUNDED`.
+- Si el proveedor no puede iniciar un pago, este queda en `FAILED` y la respuesta es `502`; el cliente puede volver a pagar. Si la orden se cancela mientras el proveedor cobra, el dinero se reembolsa.
+- Los pagos se registran de forma manual (`MANUAL-...`): un administrador los confirma y devuelve el dinero de los reembolsos por su cuenta. Para usar un proveedor, implementar `PaymentGateway` (`initiate` y `refund`) como bean `@Primary`.
 
 ### Administración de órdenes (ADMIN)
 

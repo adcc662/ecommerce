@@ -9,12 +9,14 @@ import com.example.ecommerce.models.entity.PaymentMethod;
 import com.example.ecommerce.models.entity.User;
 import com.example.ecommerce.models.enums.OrderStatus;
 import com.example.ecommerce.models.enums.PaymentStatus;
+import com.example.ecommerce.payment.PaymentCharge;
 import com.example.ecommerce.payment.PaymentGateway;
 import com.example.ecommerce.payment.PaymentInitiation;
 import com.example.ecommerce.repository.OrderRepository;
 import com.example.ecommerce.repository.PaymentMethodRepository;
 import com.example.ecommerce.repository.PaymentRepository;
 import com.example.ecommerce.repository.UserRepository;
+import com.example.ecommerce.service.RefundProcessor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,7 +26,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -55,6 +59,10 @@ class PaymentServiceImplTest {
     private UserRepository userRepository;
     @Mock
     private PaymentGateway paymentGateway;
+    @Mock
+    private RefundProcessor refundProcessor;
+    @Spy
+    private TransactionOperations transactions = TransactionOperations.withoutTransaction();
 
     @InjectMocks
     private PaymentServiceImpl paymentService;
@@ -65,10 +73,15 @@ class PaymentServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        order = Order.builder().id(99L).user(user).orderStatus(OrderStatus.PENDING)
+        order = Order.builder().id(99L).user(user).orderNumber("ORD-1").orderStatus(OrderStatus.PENDING)
                 .totalAmount(new BigDecimal("27.64")).build();
         lenient().when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        lenient().when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
+            Payment saved = inv.getArgument(0);
+            saved.setId(5L);
+            stub(saved);
+            return saved;
+        });
     }
 
     private static PaymentRequest request() {
@@ -81,7 +94,7 @@ class PaymentServiceImplTest {
     void createsPendingPaymentForOrderTotalThroughTheGateway() {
         when(orderRepository.findByIdAndUserIdForUpdate(99L, 10L)).thenReturn(Optional.of(order));
         when(paymentMethodRepository.findById(1L)).thenReturn(Optional.of(card));
-        when(paymentGateway.initiate(order, card, new BigDecimal("27.64")))
+        when(paymentGateway.initiate(new PaymentCharge(5L, "ORD-1", "credit_card", new BigDecimal("27.64"), "USD")))
                 .thenReturn(new PaymentInitiation("MANUAL-123", PaymentStatus.PENDING));
 
         var response = paymentService.createPayment(EMAIL, 99L, request());
@@ -109,7 +122,7 @@ class PaymentServiceImplTest {
 
         assertThatThrownBy(() -> paymentService.createPayment(EMAIL, 99L, request()))
                 .isInstanceOf(ConflictException.class);
-        verify(paymentGateway, never()).initiate(any(), any(), any());
+        verify(paymentGateway, never()).initiate(any());
     }
 
     @Test
@@ -130,7 +143,7 @@ class PaymentServiceImplTest {
 
         assertThatThrownBy(() -> paymentService.createPayment(EMAIL, 99L, request()))
                 .isInstanceOf(ConflictException.class);
-        verify(paymentGateway, never()).initiate(any(), any(), any());
+        verify(paymentGateway, never()).initiate(any());
     }
 
     // Status updates
@@ -229,9 +242,11 @@ class PaymentServiceImplTest {
 
         paymentService.updatePaymentStatus(5L, "REFUNDED");
 
-        assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        // REFUNDED only once the provider has returned the money
+        assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.REFUNDED);
         verify(orderRepository).save(order);
+        verify(refundProcessor).refundOrder(99L);
     }
 
     @ParameterizedTest
@@ -260,7 +275,8 @@ class PaymentServiceImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PENDING,REFUNDED", "FAILED,COMPLETED", "REFUNDED,COMPLETED", "COMPLETED,PENDING", "PENDING,PENDING"})
+    @CsvSource({"PENDING,REFUNDED", "FAILED,COMPLETED", "REFUNDED,COMPLETED", "COMPLETED,PENDING", "PENDING,PENDING",
+            "COMPLETED,REFUND_PENDING", "REFUND_PENDING,COMPLETED", "REFUND_PENDING,REFUND_PENDING"})
     void rejectedTransitions(PaymentStatus from, PaymentStatus to) {
         Payment payment = payment(from);
         stub(payment);

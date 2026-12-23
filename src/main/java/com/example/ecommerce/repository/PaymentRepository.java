@@ -17,6 +17,7 @@ import java.util.Optional;
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByOrderId(Long orderId);
     List<Payment> findByOrderIdIn(Collection<Long> orderIds);
+    List<Payment> findByOrderIdAndPaymentStatus(Long orderId, PaymentStatus status);
 
     /** The order id alone, so callers can lock the order before loading the payment. */
     @Query("SELECT p.order.id FROM Payment p WHERE p.id = :id")

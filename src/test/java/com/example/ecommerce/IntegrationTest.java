@@ -1,12 +1,14 @@
 package com.example.ecommerce;
 
 import com.example.ecommerce.models.dto.response.AuthResponse;
+import com.example.ecommerce.payment.PaymentGateway;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -50,6 +52,8 @@ public abstract class IntegrationTest {
     @Autowired protected ObjectMapper json;
     /** No test sends real email. */
     @MockitoBean protected JavaMailSender mail;
+    /** The manual gateway, unless a test makes it answer like a provider. */
+    @MockitoSpyBean protected PaymentGateway gateway;
 
     /** A registered customer with one address and a ready-to-send Authorization header. */
     protected record Customer(long id, String email, long address, String bearer) {}
