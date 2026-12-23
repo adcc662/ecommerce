@@ -18,12 +18,16 @@ public class SmtpEmailService implements EmailService {
     private final String from;
     private final String passwordResetUrl;
 
+    private final String emailVerificationUrl;
+
     public SmtpEmailService(JavaMailSender mailSender,
                             @Value("${app.mail.from}") String from,
-                            @Value("${app.password-reset.url}") String passwordResetUrl) {
+                            @Value("${app.password-reset.url}") String passwordResetUrl,
+                            @Value("${app.email-verification.url}") String emailVerificationUrl) {
         this.mailSender = mailSender;
         this.from = from;
         this.passwordResetUrl = passwordResetUrl;
+        this.emailVerificationUrl = emailVerificationUrl;
     }
 
     /**
@@ -33,28 +37,47 @@ public class SmtpEmailService implements EmailService {
     @Async
     @Override
     public void sendPasswordResetEmail(String to, String token) {
-        String link = UriComponentsBuilder.fromUriString(passwordResetUrl)
-                .queryParam("token", token)
-                .build()
-                .toUriString();
-
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(from);
-        message.setTo(to);
-        message.setSubject("Reset your password");
-        message.setText("""
+        send("password reset", to, "Reset your password", """
                 We received a request to reset your password.
 
                 Open this link to choose a new one (it expires in 30 minutes and works once):
                 %s
 
                 If you did not ask for this, you can ignore this email.
-                """.formatted(link));
+                """.formatted(link(passwordResetUrl, token)));
+    }
+
+    @Async
+    @Override
+    public void sendVerificationEmail(String to, String token) {
+        send("verification", to, "Verify your email", """
+                Confirm this email address to finish setting up your account.
+
+                Open this link (it expires in 24 hours and works once):
+                %s
+
+                If you did not create an account, you can ignore this email.
+                """.formatted(link(emailVerificationUrl, token)));
+    }
+
+    private static String link(String page, String token) {
+        return UriComponentsBuilder.fromUriString(page)
+                .queryParam("token", token)
+                .build()
+                .toUriString();
+    }
+
+    private void send(String kind, String to, String subject, String text) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(to);
+        message.setSubject(subject);
+        message.setText(text);
 
         try {
             mailSender.send(message);
         } catch (MailException ex) {
-            log.error("Could not send password reset email: {}", ex.getMessage());
+            log.error("Could not send {} email: {}", kind, ex.getMessage());
         }
     }
 }

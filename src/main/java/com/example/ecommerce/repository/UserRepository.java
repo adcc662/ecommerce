@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Optional;
 
 @Repository
@@ -36,4 +37,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("UPDATE User u SET u.passwordHash = :passwordHash, u.tokenVersion = u.tokenVersion + 1 "
             + "WHERE u.id = :id AND u.isActive = true")
     int updatePasswordAndRevokeTokens(@Param("id") Long id, @Param("passwordHash") String passwordHash);
+
+    /** Records the first proof of ownership; later proofs and inactive accounts change nothing. */
+    @Modifying
+    @Query("UPDATE User u SET u.emailVerifiedAt = :verifiedAt "
+            + "WHERE u.id = :id AND u.emailVerifiedAt IS NULL AND u.isActive = true")
+    int markEmailVerified(@Param("id") Long id, @Param("verifiedAt") Instant verifiedAt);
 }

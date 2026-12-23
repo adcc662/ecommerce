@@ -12,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+
 
 /**
  * Creates the first admin from ADMIN_EMAIL / ADMIN_PASSWORD when both are set.
@@ -61,6 +63,8 @@ public class AdminBootstrap implements ApplicationRunner {
                     .lastName("Account")
                     .isActive(true)
                     .role(UserRole.ADMIN)
+                    // The operator chose the address, so there is nothing to prove
+                    .emailVerifiedAt(Instant.now())
                     .build());
             log.info("Created initial admin account");
         });

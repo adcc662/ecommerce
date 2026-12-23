@@ -35,7 +35,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "jwt.secret=test-only-secret-0123456789abcdef0123456789abcdef",
         "spring.mail.host=localhost",
         "app.mail.from=test@ecommerce.local",
-        "app.password-reset.url=http://localhost:3000/reset-password"
+        "app.password-reset.url=http://localhost:3000/reset-password",
+        "app.email-verification.url=http://localhost:3000/verify-email",
+        // Every test registers from the same IP
+        "app.registration.max-per-ip-per-hour=1000000"
 })
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {

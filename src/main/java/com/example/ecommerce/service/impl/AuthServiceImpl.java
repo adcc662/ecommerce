@@ -10,8 +10,10 @@ import com.example.ecommerce.models.entity.User;
 import com.example.ecommerce.models.enums.UserRole;
 import com.example.ecommerce.repository.UserRepository;
 import com.example.ecommerce.security.JwtUtil;
+import com.example.ecommerce.security.EmailVerificationTokenStore;
 import com.example.ecommerce.security.LoginAttemptLimiter;
 import com.example.ecommerce.security.PasswordResetTokenStore;
+import com.example.ecommerce.security.RegistrationAttemptLimiter;
 import com.example.ecommerce.service.AuthService;
 import com.example.ecommerce.service.EmailService;
 import com.example.ecommerce.util.Emails;
@@ -21,8 +23,11 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
 
 @Slf4j
 @Service
@@ -36,9 +41,13 @@ public class AuthServiceImpl implements AuthService {
     private final LoginAttemptLimiter loginAttemptLimiter;
     private final PasswordResetTokenStore passwordResetTokenStore;
     private final EmailService emailService;
+    private final EmailVerificationTokenStore emailVerificationTokenStore;
+    private final RegistrationAttemptLimiter registrationAttemptLimiter;
 
     @Override
-    public AuthResponse register(RegisterRequest request) {
+    public AuthResponse register(RegisterRequest request, String clientIp) {
+        // Count before looking the email up, so the 409 cannot be used to probe many addresses
+        registrationAttemptLimiter.recordAttempt(clientIp);
         String email = Emails.normalize(request.getEmail());
         if (userRepository.existsByEmail(email)) {
             throw new EmailAlreadyExistsException("Email already exists");
@@ -55,6 +64,12 @@ public class AuthServiceImpl implements AuthService {
                 .build();
 
         userRepository.save(user);
+        try {
+            sendVerification(user);
+        } catch (DataAccessException ex) {
+            // The account exists already; the customer can ask for the link again
+            log.warn("Verification token not issued: {}", ex.getMessage());
+        }
 
         String token = jwtUtil.generateToken(user.getEmail(), user.getTokenVersion());
 
@@ -116,6 +131,33 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
+    public void verifyEmail(String token) {
+        User user = emailVerificationTokenStore.consume(token)
+                .flatMap(userRepository::findById)
+                .filter(found -> Boolean.TRUE.equals(found.getIsActive()))
+                .orElseThrow(() -> new InvalidTokenException("Invalid or expired verification token"));
+        // Changes nothing when already verified, which still counts as success
+        userRepository.markEmailVerified(user.getId(), Instant.now());
+    }
+
+    @Override
+    public void resendVerification(String email) {
+        // Limit first, for every email, as in requestPasswordReset
+        if (!emailVerificationTokenStore.allowRequest(email)) {
+            log.info("Verification email request limit reached, request ignored");
+            return;
+        }
+        userRepository.findByEmail(Emails.normalize(email))
+                .filter(user -> Boolean.TRUE.equals(user.getIsActive()) && user.getEmailVerifiedAt() == null)
+                .ifPresent(this::sendVerification);
+    }
+
+    private void sendVerification(User user) {
+        emailService.sendVerificationEmail(user.getEmail(), emailVerificationTokenStore.issue(user.getId()));
+    }
+
+    @Override
+    @Transactional
     public void resetPassword(String token, String newPassword) {
         User user = passwordResetTokenStore.consume(token)
                 .flatMap(userRepository::findById)
@@ -126,6 +168,8 @@ public class AuthServiceImpl implements AuthService {
         if (userRepository.updatePasswordAndRevokeTokens(user.getId(), passwordEncoder.encode(newPassword)) == 0) {
             throw new InvalidTokenException("Invalid or expired reset token");
         }
+        // The reset link was delivered to the address, which proves the customer owns it
+        userRepository.markEmailVerified(user.getId(), Instant.now());
         // Owning the email is proof enough: lift any lockout caused by failed logins
         loginAttemptLimiter.clearFailures(user.getEmail());
     }

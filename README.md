@@ -10,6 +10,7 @@ A comprehensive e-commerce REST API built with Spring Boot 4.1, featuring JWT au
 - **PATCH Endpoints** - Partial updates for products and order status
 - **Flyway Migrations** - Version-controlled database schema management
 - **Login rate limiting** - Failed logins limited per email and IP, per email, and per IP
+- **Accounts** - Email verification and registration limit per IP
 - **Soft delete** - Deleting a product keeps order history
 - **Docker Compose** - Easy setup for PostgreSQL and Redis
 - **3NF Database** - 13 normalized tables with optimized indexes
@@ -109,9 +110,37 @@ Content-Type: application/json
 
 Emails are not case-sensitive: they are stored in lower case, so `User@example.com` and `user@example.com` are the same account.
 
+Returns `409` with `"Email already exists"` when the email is taken. This reveals whether an email has an account; it is an accepted risk, kept for a clearer sign-up experience. Login is rate limited (see above), which limits what an attacker can do with a list of known emails.
+
 Field limits: `email` 255 characters, `password` at least 8 characters and at most 72 bytes in UTF-8 (accented letters and emoji take more than one), `firstName` and `lastName` 100, `phone` 20. A password over 72 bytes returns `400` with `"Password must be at most 72 bytes"`, here and when resetting or changing it.
 
-Returns `409` with `"Email already exists"` when the email is taken. This reveals whether an email has an account; it is an accepted risk, kept for a clearer sign-up experience. Login is rate limited (see above), which limits what an attacker can do with a list of known emails.
+Each client IP may register `REGISTRATION_MAX_PER_IP_PER_HOUR` (default `10`) times per hour; every valid request counts, duplicates included. Over the limit: `429` with a `Retry-After` header and `"Too many registrations from this address. Try again later."`. If Redis is unreachable, the limit fails open. The proxy note under [Access rules](#access-rules) applies here too.
+
+Registering sends a verification email. Unverified users can log in and use the cart.
+
+#### Verify Email
+```http
+POST /api/auth/verify-email
+Content-Type: application/json
+
+{
+  "token": "token-from-the-email-link"
+}
+```
+
+The email links to `EMAIL_VERIFICATION_URL?token=...`. The token works once and expires after 24 hours. Returns `204`, or `400` with `"Invalid or expired verification token"`.
+
+#### Resend Verification Email
+```http
+POST /api/auth/resend-verification
+Content-Type: application/json
+
+{
+  "email": "user@example.com"
+}
+```
+
+Always returns `202`. Only an active, unverified account receives a new link, which replaces the previous one. Each email can request at most 3 every 15 minutes; extra requests are ignored silently.
 
 #### Login
 ```http
@@ -165,9 +194,9 @@ Content-Type: application/json
 }
 ```
 
-Returns `204` and invalidates every token issued to the user so far, so anyone logged in with the old password is logged out. It also clears the user's failed-login counters, lifting any login lockout. Returns `400` with `"Invalid or expired reset token"` when the token is unknown, already used, or expired.
+Returns `204` and invalidates every token issued to the user so far, so anyone logged in with the old password is logged out. It also marks the email verified and clears the user's failed-login counters, lifting any login lockout. Returns `400` with `"Invalid or expired reset token"` when the token is unknown, already used, or expired.
 
-Emails are sent by SMTP. Outside the `dev` profile, `MAIL_HOST`, `MAIL_FROM` and `PASSWORD_RESET_URL` are required and the app does not start without them; `MAIL_PORT` defaults to `587` with SMTP auth and STARTTLS on (`MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS`). Sending is best-effort, so the mail server is left out of `/actuator/health`. In development (`./gradlew bootRun`, `dev` profile), `compose.yaml` runs Mailpit, which catches every email: open http://localhost:8025 to read them.
+Emails are sent by SMTP. Outside the `dev` profile, `MAIL_HOST`, `MAIL_FROM`, `PASSWORD_RESET_URL` and `EMAIL_VERIFICATION_URL` are required and the app does not start without them; `MAIL_PORT` defaults to `587` with SMTP auth and STARTTLS on (`MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS`). Sending is best-effort, so the mail server is left out of `/actuator/health`. In development (`./gradlew bootRun`, `dev` profile), `compose.yaml` runs Mailpit, which catches every email: open http://localhost:8025 to read them.
 
 ### Products
 
@@ -475,7 +504,9 @@ All tables include:
 | `JWT_EXPIRATION_MS` | no (default 86400000) | Token lifetime |
 | `CORS_ALLOWED_ORIGINS` | no (default `http://localhost:3000`) | Allowed browser origins |
 | `REDIS_PASSWORD` | no | Redis password (compose enables `requirepass` when set) |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | no | Initial admin account |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | no | Initial admin account (created with its email verified) |
+| `EMAIL_VERIFICATION_URL` | yes (except `dev` and compose, default `http://localhost:3000/verify-email`) | Frontend page that receives the verification token |
+| `REGISTRATION_MAX_PER_IP_PER_HOUR` | no (default 10) | Registrations per client IP per hour |
 | `TAX_RATE` | no (default 0) | Tax as a fraction of the subtotal, `0`–`1` (e.g. `0.0825`) |
 | `SHIPPING_FEE` | no (default 0) | Flat shipping fee per order, `>= 0` |
 
@@ -518,6 +549,7 @@ Upgrading a database that already holds data:
 - `V5` reads the stored timestamps in the time zone of the JVM that runs it. Run it with the time zone the application has been using.
 - Stop the previous version first: it cannot place orders once `V8` has added the required order columns.
 - `V7` stops if two accounts have the same email in different letter case. The error names their ids; change or remove the extra accounts and start the application again.
+- `V12` adds email verification and marks every existing account verified.
 
 Migrations run automatically on application startup.
 
@@ -600,7 +632,7 @@ docker-compose down -v
 | 403 | Authenticated but not allowed |
 | 404 | Resource not found (or not owned by the user) |
 | 409 | Duplicate email, slug or SKU; deleting data still in use; paying an order that is not pending or already has an active payment |
-| 429 | Too many failed logins |
+| 429 | Too many failed logins or registrations |
 
 ## License
 

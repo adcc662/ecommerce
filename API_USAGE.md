@@ -35,9 +35,37 @@ Content-Type: application/json
 }
 ```
 
+El email no distingue mayúsculas: se guarda en minúsculas, así que `Usuario@ejemplo.com` y `usuario@ejemplo.com` son la misma cuenta.
+
 Límites: `email` 255 caracteres; `password` mínimo 8 caracteres y máximo 72 bytes en UTF-8 (las letras acentuadas y los emojis ocupan más de uno); `firstName` y `lastName` 100; `phone` 20. Una contraseña de más de 72 bytes devuelve `400` con `"Password must be at most 72 bytes"`, también al restablecerla o cambiarla.
 
-El email no distingue mayúsculas: se guarda en minúsculas, así que `Usuario@ejemplo.com` y `usuario@ejemplo.com` son la misma cuenta.
+Cada IP puede registrarse `REGISTRATION_MAX_PER_IP_PER_HOUR` veces por hora (por defecto `10`); cuentan todas las solicitudes válidas, incluidos los duplicados. Al superar el límite se devuelve `429` con `Retry-After` y `"Too many registrations from this address. Try again later."`.
+
+El registro envía un correo de verificación. Sin verificar se puede iniciar sesión y usar el carrito.
+
+#### Verificar email
+```bash
+POST /api/auth/verify-email
+Content-Type: application/json
+
+{
+  "token": "token-del-enlace"
+}
+```
+
+El correo enlaza a `EMAIL_VERIFICATION_URL?token=...`. El token es de un solo uso y expira en 24 horas. Devuelve `204`, o `400` con `"Invalid or expired verification token"`. Fuera del perfil `dev`, `EMAIL_VERIFICATION_URL` es obligatoria (compose usa por defecto `http://localhost:3000/verify-email`).
+
+#### Reenviar el correo de verificación
+```bash
+POST /api/auth/resend-verification
+Content-Type: application/json
+
+{
+  "email": "usuario@ejemplo.com"
+}
+```
+
+Siempre devuelve `202`. Solo una cuenta activa y sin verificar recibe un enlace nuevo, que invalida el anterior. Máximo 3 solicitudes por email cada 15 minutos.
 
 #### Login
 ```bash
@@ -91,7 +119,7 @@ Content-Type: application/json
 }
 ```
 
-Devuelve `204`, invalida todos los tokens JWT emitidos al usuario y limpia sus intentos de login fallidos (levanta el bloqueo). Devuelve `400` con `"Invalid or expired reset token"` si el token no existe, ya se usó o expiró.
+Devuelve `204`, invalida todos los tokens JWT emitidos al usuario, marca el email como verificado y limpia sus intentos de login fallidos (levanta el bloqueo). Devuelve `400` con `"Invalid or expired reset token"` si el token no existe, ya se usó o expiró.
 
 ### Productos
 

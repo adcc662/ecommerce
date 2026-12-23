@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Accounts end to end, with only the mail server faked. */
 class AccountIntegrationTest extends IntegrationTest {
 
+    private static final String VERIFY_LINK = "http://localhost:3000/verify-email?token=";
     private static final String RESET_LINK = "http://localhost:3000/reset-password?token=";
     private static final String NEW_PASSWORD = "Changed123!";
     /** 37 characters but 74 bytes. */
@@ -28,6 +29,14 @@ class AccountIntegrationTest extends IntegrationTest {
 
     private ResultActions postJson(String path, String body) throws Exception {
         return mvc.perform(post(path).contentType(APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions verifyEmail(String token) throws Exception {
+        return postJson("/api/auth/verify-email", "{\"token\":\"%s\"}".formatted(token));
+    }
+
+    private ResultActions resend(String email) throws Exception {
+        return postJson("/api/auth/resend-verification", "{\"email\":\"%s\"}".formatted(email));
     }
 
     private ResultActions resetPassword(String token, String password) throws Exception {
@@ -58,6 +67,119 @@ class AccountIntegrationTest extends IntegrationTest {
         List<String> tokens = sentTokens(email, link);
         assertThat(tokens).hasSize(expected);
         return tokens.getLast();
+    }
+
+    /** Gives an asynchronous email that should not exist time to show up. */
+    private void assertEmails(String email, String link, int expected) throws InterruptedException {
+        Thread.sleep(300);
+        assertThat(sentTokens(email, link)).hasSize(expected);
+    }
+
+    private boolean verified(Customer customer) {
+        return scalar("select count(*) from users where id = ? and email_verified_at is not null", customer.id()) == 1;
+    }
+
+    // Email verification
+
+    @Test
+    void registeringEmailsALinkThatVerifiesTheAccountOnce() throws Exception {
+        Customer customer = register();
+        String token = lastToken(customer.email(), VERIFY_LINK, 1);
+        assertThat(verified(customer)).isFalse();
+
+        verifyEmail(token).andExpect(status().isNoContent());
+
+        assertThat(verified(customer)).isTrue();
+        verifyEmail(token).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid or expired verification token"));
+    }
+
+    @Test
+    void anUnknownTokenOrAnInactiveAccountIsRejected() throws Exception {
+        verifyEmail("unknown").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid or expired verification token"));
+
+        Customer customer = register();
+        String token = lastToken(customer.email(), VERIFY_LINK, 1);
+        db.update("update users set is_active = false where id = ?", customer.id());
+
+        verifyEmail(token).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid or expired verification token"));
+        assertThat(verified(customer)).isFalse();
+    }
+
+    @Test
+    void aValidTokenOfAnAlreadyVerifiedAccountSucceeds() throws Exception {
+        Customer customer = register();
+        String token = lastToken(customer.email(), VERIFY_LINK, 1);
+        db.update("update users set email_verified_at = now() where id = ?", customer.id());
+
+        verifyEmail(token).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void resendingReplacesTheTokenAndIsLimitedPerEmail() throws Exception {
+        Customer customer = register();
+        String first = lastToken(customer.email(), VERIFY_LINK, 1);
+
+        resend(customer.email().toUpperCase()).andExpect(status().isAccepted());
+        String second = lastToken(customer.email(), VERIFY_LINK, 2);
+        verifyEmail(first).andExpect(status().isBadRequest());
+
+        resend(customer.email()).andExpect(status().isAccepted());
+        lastToken(customer.email(), VERIFY_LINK, 3);
+        resend(customer.email()).andExpect(status().isAccepted());
+        String last = lastToken(customer.email(), VERIFY_LINK, 4);
+        resend(customer.email()).andExpect(status().isAccepted());
+        assertEmails(customer.email(), VERIFY_LINK, 4);
+
+        verifyEmail(second).andExpect(status().isBadRequest());
+        verifyEmail(last).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void resendSendsNothingToUnknownVerifiedOrInactiveAccounts() throws Exception {
+        String unknown = UUID.randomUUID() + "@example.com";
+        Customer verified = register();
+        Customer inactive = register();
+        lastToken(verified.email(), VERIFY_LINK, 1);
+        lastToken(inactive.email(), VERIFY_LINK, 1);
+        db.update("update users set email_verified_at = now() where id = ?", verified.id());
+        db.update("update users set is_active = false where id = ?", inactive.id());
+
+        for (String email : List.of(unknown, verified.email(), inactive.email())) {
+            resend(email).andExpect(status().isAccepted());
+        }
+
+        assertEmails(unknown, VERIFY_LINK, 0);
+        assertEmails(verified.email(), VERIFY_LINK, 1);
+        assertEmails(inactive.email(), VERIFY_LINK, 1);
+    }
+
+    @Test
+    void resendRejectsAnInvalidEmail() throws Exception {
+        resend("not-an-email").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.email").value("Email should be valid"));
+    }
+
+    @Test
+    void aPasswordResetAlsoVerifiesTheEmail() throws Exception {
+        Customer customer = register();
+        postJson("/api/auth/forgot-password", "{\"email\":\"%s\"}".formatted(customer.email()))
+                .andExpect(status().isAccepted());
+
+        resetPassword(lastToken(customer.email(), RESET_LINK, 1), NEW_PASSWORD).andExpect(status().isNoContent());
+
+        assertThat(verified(customer)).isTrue();
+    }
+
+    @Test
+    void anUnverifiedCustomerCanLogInAndUseTheCart() throws Exception {
+        Customer customer = register();
+
+        login(customer.email(), PASSWORD).andExpect(status().isOk());
+        send(customer, post("/api/cart/add").param("productId", String.valueOf(product(5))).param("quantity", "1"))
+                .andExpect(status().is2xxSuccessful());
     }
 
     // Password length

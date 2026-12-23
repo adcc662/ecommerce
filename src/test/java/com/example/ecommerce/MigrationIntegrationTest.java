@@ -100,6 +100,19 @@ class MigrationIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void existingAccountsAreMarkedVerifiedWithoutCountingAsUpdated() {
+        migrateTo("latest");
+
+        assertThat(instant("select email_verified_at from users where id = 1")).isNotNull();
+        assertThat(instant("select updated_at from users where id = 1"))
+                .isEqualTo(PLACED.atZone(ZoneId.systemDefault()).toInstant());
+        // The trigger is enabled again
+        legacy.update("update users set first_name = 'Anna' where id = 1");
+        assertThat(instant("select updated_at from users where id = 1"))
+                .isAfter(PLACED.atZone(ZoneId.systemDefault()).toInstant());
+    }
+
+    @Test
     void accountsThatDifferOnlyInCaseStopTheUpgradeWithoutChangingThem() {
         legacy.update("""
                 insert into users(id, email, password_hash, first_name, last_name)

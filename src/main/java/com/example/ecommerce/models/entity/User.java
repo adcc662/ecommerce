@@ -51,6 +51,10 @@ public class User {
     @Builder.Default
     private Integer tokenVersion = 0;
 
+    /** When the customer proved they own the email address; null means unverified. */
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;

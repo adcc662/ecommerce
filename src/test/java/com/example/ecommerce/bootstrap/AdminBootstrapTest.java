@@ -46,6 +46,7 @@ class AdminBootstrapTest {
         assertThat(saved.getValue().getEmail()).isEqualTo("admin@example.com");
         assertThat(saved.getValue().getRole()).isEqualTo(UserRole.ADMIN);
         assertThat(saved.getValue().getPasswordHash()).isEqualTo("hash");
+        assertThat(saved.getValue().getEmailVerifiedAt()).isNotNull();
     }
 
     @Test
