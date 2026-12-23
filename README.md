@@ -17,7 +17,7 @@ A comprehensive e-commerce REST API built with Spring Boot 4.1, featuring JWT au
 ## Tech Stack
 
 - **Java 25** (LTS)
-- **Spring Boot 4.1.2**
+- **Spring Boot 4.1.4**
 - **PostgreSQL** - Primary database
 - **Redis** - Caching layer
 - **Flyway** - Database migrations
