@@ -113,4 +113,21 @@ class MigrationIntegrationTest extends IntegrationTest {
         assertThat(legacy.queryForList("select email from users order by id", String.class))
                 .containsExactly("Ana@Example.com", "ana@example.com");
     }
+
+    @Test
+    void existingOrdersCopyTheirAddressesAndProducts() {
+        migrateTo("latest");
+
+        assertThat(legacy.queryForList("""
+                select concat_ws('|', shipping_street_address, shipping_apartment, shipping_city,
+                                 shipping_state_province, shipping_postal_code, shipping_country)
+                       || ' / ' ||
+                       concat_ws('|', billing_street_address, coalesce(billing_apartment, 'none'), billing_city,
+                                 billing_state_province, billing_postal_code, billing_country)
+                from orders where id = 1
+                """, String.class))
+                .containsExactly("1 Main|4B|Boston|MA|02108|US / 9 Side|none|Austin|TX|73301|US");
+        assertThat(legacy.queryForList("select product_name || '|' || product_sku from order_items", String.class))
+                .containsExactly("Notebook|NB-1");
+    }
 }

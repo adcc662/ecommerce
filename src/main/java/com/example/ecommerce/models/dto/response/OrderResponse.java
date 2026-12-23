@@ -22,6 +22,8 @@ public class OrderResponse {
     private BigDecimal taxAmount;
     private BigDecimal shippingCost;
     private BigDecimal totalAmount;
+    private OrderAddressResponse shippingAddress;
+    private OrderAddressResponse billingAddress;
     private List<OrderItemResponse> items;
     private Instant createdAt;
 }

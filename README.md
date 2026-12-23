@@ -365,6 +365,8 @@ Content-Type: application/json
 
 An order can have at most 100 different products; more returns `400` with `"An order can have at most 100 different products"`.
 
+Order responses include `shippingAddress`, `billingAddress` and, per item, `productId`, `productName` and `productSku`. The order keeps its own copy of all of them from checkout, so editing an address or renaming a product later does not change it.
+
 #### Get My Orders
 ```http
 GET /api/orders/my-orders
@@ -487,7 +489,7 @@ trusted only from private-network addresses (`server.forward-headers-strategy=na
 
 - Services are Spring-managed singletons injected through constructors.
 - Checkout locks products in id order (`SELECT ... FOR UPDATE`) and decrements stock in the same transaction; cancelling an order restores it.
-- Products are soft-deleted to preserve order history.
+- Products are soft-deleted, and orders keep their own copy of addresses, product names and SKUs, to preserve order history.
 - Tokens carry the user's token version; "log out everywhere" increments it, so older tokens stop working.
 - Payment creation locks the order row, and a partial unique index guarantees one active payment per order.
 
@@ -512,6 +514,7 @@ Flyway migrations are located in `src/main/resources/db/migration/`
 
 Upgrading a database that already holds data:
 - `V5` reads the stored timestamps in the time zone of the JVM that runs it. Run it with the time zone the application has been using.
+- Stop the previous version first: it cannot place orders once `V8` has added the required order columns.
 - `V7` stops if two accounts have the same email in different letter case. The error names their ids; change or remove the extra accounts and start the application again.
 
 Migrations run automatically on application startup.

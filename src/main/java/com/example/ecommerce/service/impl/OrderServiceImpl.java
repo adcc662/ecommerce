@@ -5,7 +5,6 @@ import com.example.ecommerce.config.PricingProperties;
 import com.example.ecommerce.exception.ConflictException;
 import com.example.ecommerce.exception.ResourceNotFoundException;
 import com.example.ecommerce.models.dto.request.OrderRequest;
-import com.example.ecommerce.models.dto.response.OrderItemResponse;
 import com.example.ecommerce.models.dto.response.OrderResponse;
 import com.example.ecommerce.models.entity.*;
 import com.example.ecommerce.models.enums.OrderStatus;
@@ -84,6 +83,8 @@ public class OrderServiceImpl implements OrderService {
                 .orderStatus(OrderStatus.PENDING)
                 .shippingAddress(shippingAddress)
                 .billingAddress(billingAddress)
+                .shipTo(OrderAddress.copyOf(shippingAddress))
+                .billTo(OrderAddress.copyOf(billingAddress))
                 .subtotal(BigDecimal.ZERO)
                 .taxAmount(BigDecimal.ZERO)
                 .shippingCost(BigDecimal.ZERO)
@@ -115,6 +116,8 @@ public class OrderServiceImpl implements OrderService {
             OrderItem orderItem = OrderItem.builder()
                     .order(order)
                     .product(product)
+                    .productName(product.getName())
+                    .productSku(product.getSku())
                     .quantity(quantity)
                     .unitPrice(unitPrice)
                     .discountAmount(BigDecimal.ZERO)
@@ -155,10 +158,10 @@ public class OrderServiceImpl implements OrderService {
             return List.of();
         }
         Map<Long, List<OrderItem>> itemsByOrder = orderItemRepository
-                .findWithProductByOrderIdIn(orders.stream().map(Order::getId).toList()).stream()
+                .findByOrderIdIn(orders.stream().map(Order::getId).toList()).stream()
                 .collect(Collectors.groupingBy(item -> item.getOrder().getId()));
         return orders.stream()
-                .map(order -> mapToResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
+                .map(order -> OrderMapper.toResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
                 .collect(Collectors.toList());
     }
 
@@ -272,31 +275,6 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private OrderResponse mapToResponse(Order order) {
-        return mapToResponse(order, orderItemRepository.findByOrderId(order.getId()));
-    }
-
-    private OrderResponse mapToResponse(Order order, List<OrderItem> orderItems) {
-        List<OrderItemResponse> items = orderItems.stream()
-                .map(item -> OrderItemResponse.builder()
-                        .id(item.getId())
-                        .productName(item.getProduct().getName())
-                        .quantity(item.getQuantity())
-                        .unitPrice(item.getUnitPrice())
-                        .discountAmount(item.getDiscountAmount())
-                        .subtotal(item.getSubtotal())
-                        .build())
-                .collect(Collectors.toList());
-
-        return OrderResponse.builder()
-                .id(order.getId())
-                .orderNumber(order.getOrderNumber())
-                .orderStatus(order.getOrderStatus())
-                .subtotal(order.getSubtotal())
-                .taxAmount(order.getTaxAmount())
-                .shippingCost(order.getShippingCost())
-                .totalAmount(order.getTotalAmount())
-                .items(items)
-                .createdAt(order.getCreatedAt())
-                .build();
+        return OrderMapper.toResponse(order, orderItemRepository.findByOrderId(order.getId()));
     }
 }

@@ -4,6 +4,7 @@ import com.example.ecommerce.models.enums.OrderStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.EmbeddedColumnNaming;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
@@ -59,6 +60,16 @@ public class Order {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "billing_address_id", nullable = false)
     private Address billingAddress;
+
+    /** Where the order ships: the shipping address as it was at checkout. */
+    @Embedded
+    @EmbeddedColumnNaming("shipping_%s")
+    private OrderAddress shipTo;
+
+    /** Who is billed: the billing address as it was at checkout. */
+    @Embedded
+    @EmbeddedColumnNaming("billing_%s")
+    private OrderAddress billTo;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

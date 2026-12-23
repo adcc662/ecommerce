@@ -302,6 +302,8 @@ Content-Type: application/json
 
 Una orden puede tener como máximo 100 productos distintos; si no, devuelve `400`.
 
+La respuesta incluye `shippingAddress`, `billingAddress` y, por cada artículo, `productId`, `productName` y `productSku`. La orden guarda su propia copia de esos datos, así que editar una dirección o renombrar un producto después no la modifica.
+
 #### Obtener Mis Órdenes
 ```bash
 GET /api/orders/my-orders

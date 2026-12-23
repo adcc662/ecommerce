@@ -211,7 +211,7 @@ class OrderServiceFixesTest {
                 .subtotal(BigDecimal.TEN).discountAmount(BigDecimal.ZERO).build();
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
         when(orderRepository.findByUserIdOrderByCreatedAtDesc(10L)).thenReturn(List.of(first, second));
-        when(orderItemRepository.findWithProductByOrderIdIn(List.of(1L, 2L))).thenReturn(List.of(item));
+        when(orderItemRepository.findByOrderIdIn(List.of(1L, 2L))).thenReturn(List.of(item));
 
         var responses = orderService.getUserOrders("user@example.com");
 
