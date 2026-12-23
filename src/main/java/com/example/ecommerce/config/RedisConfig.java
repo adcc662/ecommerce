@@ -7,8 +7,10 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.cache.BatchStrategies;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
@@ -23,6 +25,8 @@ import java.time.Duration;
 @EnableCaching
 @Slf4j
 public class RedisConfig implements CachingConfigurer {
+
+    private static final int SCAN_BATCH_SIZE = 1000;
 
     @Bean
     public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
@@ -50,7 +54,10 @@ public class RedisConfig implements CachingConfigurer {
                         jsonSerializer()))
                 .disableCachingNullValues();
 
-        return RedisCacheManager.builder(connectionFactory)
+        // Clearing a cache finds its keys with SCAN. The default, KEYS, blocks Redis while it reads every key.
+        RedisCacheWriter writer = RedisCacheWriter.nonLockingRedisCacheWriter(
+                connectionFactory, BatchStrategies.scan(SCAN_BATCH_SIZE));
+        return RedisCacheManager.builder(writer)
                 .cacheDefaults(config)
                 .build();
     }
