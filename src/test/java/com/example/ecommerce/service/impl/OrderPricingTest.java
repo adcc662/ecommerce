@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -43,7 +44,7 @@ class OrderPricingTest {
                 new PricingProperties(new BigDecimal(taxRate), new BigDecimal(shippingFee)),
                 new com.example.ecommerce.config.OrderProperties(java.time.Duration.ofMinutes(30), java.time.Duration.ofDays(7), 3, 100),
                 mock(RefundProcessor.class), TransactionOperations.withoutTransaction());
-        User user = User.builder().id(10L).email("u@example.com").build();
+        User user = User.builder().id(10L).email("u@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Address address = Address.builder().id(1L).user(user).build();
         Product product = Product.builder().id(3L).name("P").price(new BigDecimal(unitPrice))
                 .stockQuantity(100).isActive(true).build();

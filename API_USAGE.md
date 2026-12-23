@@ -41,7 +41,7 @@ Límites: `email` 255 caracteres; `password` mínimo 8 caracteres y máximo 72 b
 
 Cada IP puede registrarse `REGISTRATION_MAX_PER_IP_PER_HOUR` veces por hora (por defecto `10`); cuentan todas las solicitudes válidas, incluidos los duplicados. Al superar el límite se devuelve `429` con `Retry-After` y `"Too many registrations from this address. Try again later."`.
 
-El registro envía un correo de verificación. Sin verificar se puede iniciar sesión y usar el carrito.
+El registro envía un correo de verificación. Sin verificar se puede iniciar sesión y usar el carrito, pero no crear órdenes.
 
 #### Verificar email
 ```bash
@@ -381,6 +381,8 @@ Content-Type: application/json
   ]
 }
 ```
+
+El email del cliente debe estar verificado; si no, devuelve `403` con `"Verify your email before placing an order"`.
 
 Una orden puede tener como máximo 100 productos distintos; si no, devuelve `400`.
 

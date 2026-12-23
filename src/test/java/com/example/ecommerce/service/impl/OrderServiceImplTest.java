@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -71,7 +72,7 @@ class OrderServiceImplTest {
 
     @Test
     void getOrderByIdScopesLookupToAuthenticatedUser() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Order order = Order.builder()
                 .id(99L)
                 .orderNumber("ORD-123")
@@ -93,7 +94,7 @@ class OrderServiceImplTest {
 
     @Test
     void createOrderRejectsAddressThatDoesNotBelongToUser() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         OrderRequest request = OrderRequest.builder()
                 .shippingAddressId(1L)
                 .billingAddressId(2L)
@@ -112,7 +113,7 @@ class OrderServiceImplTest {
 
     @Test
     void createOrderDecrementsProductStockInsideCheckout() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Address address = Address.builder().id(1L).user(user).build();
         Product product = Product.builder()
                 .id(3L)
@@ -208,7 +209,7 @@ class OrderServiceImplTest {
     }
 
     private void assertCreateOrderRejectsInvalidQuantity(Integer quantity) {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Address address = Address.builder().id(1L).user(user).build();
         OrderRequest request = OrderRequest.builder()
                 .shippingAddressId(1L)

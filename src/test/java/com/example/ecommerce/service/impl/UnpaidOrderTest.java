@@ -75,7 +75,7 @@ class UnpaidOrderTest {
     @InjectMocks
     private OrderServiceImpl orderService;
 
-    private static final User USER = User.builder().id(1L).email("a@example.com").build();
+    private static final User USER = User.builder().id(1L).email("a@example.com").emailVerifiedAt(Instant.EPOCH).build();
     private static final Instant NOW = Instant.parse("2026-11-24T12:30:00Z");
     private static final Instant CUTOFF = NOW.minus(Duration.ofMinutes(30));
 

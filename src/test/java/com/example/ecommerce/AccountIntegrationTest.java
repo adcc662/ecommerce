@@ -95,7 +95,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void registeringEmailsALinkThatVerifiesTheAccountOnce() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
         String token = lastToken(customer.email(), VERIFY_LINK, 1);
         assertThat(verified(customer)).isFalse();
 
@@ -107,11 +107,29 @@ class AccountIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void ordersNeedAVerifiedEmail() throws Exception {
+        Customer customer = registerUnverified();
+        long product = product(5);
+        send(customer, post("/api/cart/add").param("productId", String.valueOf(product)).param("quantity", "1"))
+                .andExpect(status().is2xxSuccessful());
+
+        checkout(customer, line(product, 1)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Verify your email before placing an order"));
+        assertThat(scalar("select count(*) from orders where user_id = ?", customer.id())).isZero();
+        assertThat(stock(product)).isEqualTo(5);
+
+        verifyEmail(lastToken(customer.email(), VERIFY_LINK, 1)).andExpect(status().isNoContent());
+        // The same login works at once
+        checkout(customer, line(product, 1)).andExpect(status().isCreated());
+        assertThat(stock(product)).isEqualTo(4);
+    }
+
+    @Test
     void anUnknownTokenOrAnInactiveAccountIsRejected() throws Exception {
         verifyEmail("unknown").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Invalid or expired verification token"));
 
-        Customer customer = register();
+        Customer customer = registerUnverified();
         String token = lastToken(customer.email(), VERIFY_LINK, 1);
         db.update("update users set is_active = false where id = ?", customer.id());
 
@@ -122,7 +140,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void aValidTokenOfAnAlreadyVerifiedAccountSucceeds() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
         String token = lastToken(customer.email(), VERIFY_LINK, 1);
         db.update("update users set email_verified_at = now() where id = ?", customer.id());
 
@@ -131,7 +149,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void resendingReplacesTheTokenAndIsLimitedPerEmail() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
         String first = lastToken(customer.email(), VERIFY_LINK, 1);
 
         resend(customer.email().toUpperCase()).andExpect(status().isAccepted());
@@ -152,8 +170,8 @@ class AccountIntegrationTest extends IntegrationTest {
     @Test
     void resendSendsNothingToUnknownVerifiedOrInactiveAccounts() throws Exception {
         String unknown = UUID.randomUUID() + "@example.com";
-        Customer verified = register();
-        Customer inactive = register();
+        Customer verified = registerUnverified();
+        Customer inactive = registerUnverified();
         lastToken(verified.email(), VERIFY_LINK, 1);
         lastToken(inactive.email(), VERIFY_LINK, 1);
         db.update("update users set email_verified_at = now() where id = ?", verified.id());
@@ -176,7 +194,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void aPasswordResetAlsoVerifiesTheEmail() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
         postJson("/api/auth/forgot-password", "{\"email\":\"%s\"}".formatted(customer.email()))
                 .andExpect(status().isAccepted());
 
@@ -187,7 +205,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void anUnverifiedCustomerCanLogInAndUseTheCart() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
 
         login(customer.email(), PASSWORD).andExpect(status().isOk());
         send(customer, post("/api/cart/add").param("productId", String.valueOf(product(5))).param("quantity", "1"))
@@ -210,7 +228,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void aTooLongNewPasswordDoesNotUseUpTheResetToken() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
         postJson("/api/auth/forgot-password", "{\"email\":\"%s\"}".formatted(customer.email()))
                 .andExpect(status().isAccepted());
         String token = lastToken(customer.email(), RESET_LINK, 1);
@@ -226,7 +244,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void customersReadAndChangeTheirProfile() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
 
         send(customer, get("/api/users/me")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(customer.id()))
@@ -257,7 +275,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void profileChangesAreValidated() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
 
         send(customer, put("/api/users/me"), """
                 {"firstName":"%s","lastName":" ","phone":"%s"}
@@ -298,7 +316,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void changingThePasswordRevokesEveryToken() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
 
         changePassword(customer, PASSWORD, NEW_PASSWORD).andExpect(status().isNoContent());
 
@@ -310,7 +328,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void aTooShortOrTooLongNewPasswordChangesNothing() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
         String hash = passwordHash(customer);
 
         changePassword(customer, PASSWORD, TOO_LONG).andExpect(status().isBadRequest())
@@ -324,7 +342,7 @@ class AccountIntegrationTest extends IntegrationTest {
 
     @Test
     void wrongCurrentPasswordsCountAsFailedLogins() throws Exception {
-        Customer customer = register();
+        Customer customer = registerUnverified();
         String hash = passwordHash(customer);
 
         for (int i = 0; i < 5; i++) {

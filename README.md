@@ -116,7 +116,7 @@ Field limits: `email` 255 characters, `password` at least 8 characters and at mo
 
 Each client IP may register `REGISTRATION_MAX_PER_IP_PER_HOUR` (default `10`) times per hour; every valid request counts, duplicates included. Over the limit: `429` with a `Retry-After` header and `"Too many registrations from this address. Try again later."`. If Redis is unreachable, the limit fails open. The proxy note under [Access rules](#access-rules) applies here too.
 
-Registering sends a verification email. Unverified users can log in and use the cart.
+Registering sends a verification email. Unverified users can log in and use the cart, but must verify their email before placing an order.
 
 #### Verify Email
 ```http
@@ -446,6 +446,8 @@ Content-Type: application/json
 }
 ```
 
+The customer's email must be verified; otherwise checkout returns `403` with `"Verify your email before placing an order"`.
+
 An order can have at most 100 different products; more returns `400` with `"An order can have at most 100 different products"`.
 
 The ordered products leave the customer's cart; other cart lines stay. A checkout that fails changes nothing.
@@ -712,7 +714,7 @@ docker-compose down -v
 |---|---|
 | 400 | Validation errors (with an `errors` map), malformed JSON, bad parameters |
 | 401 | Missing, invalid or expired token; wrong credentials |
-| 403 | Authenticated but not allowed |
+| 403 | Authenticated but not allowed; placing an order with an unverified email |
 | 404 | Resource not found (or not owned by the user) |
 | 409 | Duplicate email, slug or SKU; deleting data still in use; paying an order that is not pending or already has an active payment |
 | 429 | Too many failed logins or registrations |

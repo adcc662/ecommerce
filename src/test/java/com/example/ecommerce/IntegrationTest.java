@@ -63,7 +63,15 @@ public abstract class IntegrationTest {
         return db.queryForObject(sql, Long.class, args);
     }
 
+    /** A customer who has verified the email address and so may place orders. */
     protected Customer register() throws Exception {
+        Customer customer = registerUnverified();
+        db.update("update users set email_verified_at = now() where id = ?", customer.id());
+        return customer;
+    }
+
+    /** A customer as registration leaves them. */
+    protected Customer registerUnverified() throws Exception {
         String email = UUID.randomUUID() + "@example.com";
         String body = mvc.perform(post("/api/auth/register").contentType(APPLICATION_JSON).content("""
                 {"email":"%s","password":"%s","firstName":"Test","lastName":"Buyer"}

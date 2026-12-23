@@ -3,6 +3,7 @@ package com.example.ecommerce.service.impl;
 import com.example.ecommerce.config.OrderProperties;
 import com.example.ecommerce.config.PricingProperties;
 import com.example.ecommerce.exception.ConflictException;
+import com.example.ecommerce.exception.EmailNotVerifiedException;
 import com.example.ecommerce.exception.ResourceNotFoundException;
 import com.example.ecommerce.models.dto.request.OrderRequest;
 import com.example.ecommerce.models.dto.response.OrderResponse;
@@ -66,6 +67,9 @@ public class OrderServiceImpl implements OrderService {
         }
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.getEmailVerifiedAt() == null) {
+            throw new EmailNotVerifiedException("Verify your email before placing an order");
+        }
 
         // One checkout at a time per customer: a retry finds the order the first request created,
         // and parallel requests cannot all pass the limits on unpaid orders

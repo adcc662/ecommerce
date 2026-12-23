@@ -33,6 +33,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -187,7 +188,7 @@ class OrderServiceFixesTest {
 
     @Test
     void createOrderMergesDuplicateLinesAndLocksProductsInIdOrder() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Address address = Address.builder().id(1L).user(user).build();
         Product p3 = product(3L, 10);
         Product p5 = product(5L, 10);
@@ -217,7 +218,7 @@ class OrderServiceFixesTest {
 
     @Test
     void userOrdersLoadItemsInOneBatch() {
-        User user = User.builder().id(10L).email("user@example.com").build();
+        User user = User.builder().id(10L).email("user@example.com").emailVerifiedAt(Instant.EPOCH).build();
         Order first = Order.builder().id(1L).orderStatus(OrderStatus.PENDING).build();
         Order second = Order.builder().id(2L).orderStatus(OrderStatus.PENDING).build();
         Product product = product(3L, 1);
