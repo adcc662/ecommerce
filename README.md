@@ -501,7 +501,9 @@ trusted only from private-network addresses (`server.forward-headers-strategy=na
 ./gradlew test
 ```
 
-Requires Docker; start the services first with `docker compose up -d`. No `.env` exports are needed: the full-application test (`EcommerceApplicationTests`) uses Spring Boot's Docker Compose support to connect to the Postgres and Redis from `compose.yaml` (starting them if they are not running), and the Redis-backed tests use the Redis on `localhost:6379`.
+Requires Docker with Compose. Spring Boot starts a unique test project from `src/test/resources/compose-test.yaml` with temporary PostgreSQL and Redis storage and random loopback ports. No development services or `.env` are required. Compose tears down the project when the test context closes.
+
+Run `./gradlew test --tests "*CheckoutIntegrationTest"` for authenticated checkout, ownership, rollback and last-unit contention. These tests use MockMvc with the full application, not a separate HTTP server. The concurrency test waits for two blocked PostgreSQL sessions before releasing the product row.
 
 ### Database Migrations
 Flyway migrations are located in `src/main/resources/db/migration/`

@@ -1,7 +1,8 @@
 package com.example.ecommerce.security;
 
 import com.example.ecommerce.exception.TooManyRequestsException;
-import org.junit.jupiter.api.AfterAll;
+import com.example.ecommerce.IntegrationTest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -18,25 +19,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Runs against the Redis on REDIS_HOST:REDIS_PORT (default localhost:6379), like the app itself. */
-class LoginAttemptLimiterTest {
+class LoginAttemptLimiterTest extends IntegrationTest {
 
-    private static LettuceConnectionFactory connectionFactory;
     private static StringRedisTemplate redis;
 
     private final String prefix = "test:login-fail:" + UUID.randomUUID() + ":";
     private final LoginAttemptLimiter limiter = new LoginAttemptLimiter(redis, LoginAttemptLimiter.WINDOW, prefix);
 
     @BeforeAll
-    static void connect() {
-        connectionFactory = factory(System.getenv().getOrDefault("REDIS_HOST", "localhost"),
-                Integer.parseInt(System.getenv().getOrDefault("REDIS_PORT", "6379")));
-        redis = new StringRedisTemplate(connectionFactory);
-    }
-
-    @AfterAll
-    static void disconnect() {
-        connectionFactory.destroy();
+    static void connect(@Autowired StringRedisTemplate template) {
+        redis = template;
     }
 
     @AfterEach

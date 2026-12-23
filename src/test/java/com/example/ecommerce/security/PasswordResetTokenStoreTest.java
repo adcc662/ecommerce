@@ -1,12 +1,10 @@
 package com.example.ecommerce.security;
 
-import org.junit.jupiter.api.AfterAll;
+import com.example.ecommerce.IntegrationTest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Duration;
@@ -15,10 +13,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs against the Redis on REDIS_HOST:REDIS_PORT (default localhost:6379), like the app itself. */
-class PasswordResetTokenStoreTest {
+class PasswordResetTokenStoreTest extends IntegrationTest {
 
-    private static LettuceConnectionFactory connectionFactory;
     private static StringRedisTemplate redis;
 
     private final String prefix = "test:pwd-reset:" + UUID.randomUUID() + ":";
@@ -26,19 +22,8 @@ class PasswordResetTokenStoreTest {
             new PasswordResetTokenStore(redis, PasswordResetTokenStore.TOKEN_TTL, prefix);
 
     @BeforeAll
-    static void connect() {
-        connectionFactory = new LettuceConnectionFactory(
-                new RedisStandaloneConfiguration(System.getenv().getOrDefault("REDIS_HOST", "localhost"),
-                        Integer.parseInt(System.getenv().getOrDefault("REDIS_PORT", "6379"))),
-                LettuceClientConfiguration.builder().commandTimeout(Duration.ofMillis(500)).build());
-        connectionFactory.afterPropertiesSet();
-        connectionFactory.start();
-        redis = new StringRedisTemplate(connectionFactory);
-    }
-
-    @AfterAll
-    static void disconnect() {
-        connectionFactory.destroy();
+    static void connect(@Autowired StringRedisTemplate template) {
+        redis = template;
     }
 
     @AfterEach
